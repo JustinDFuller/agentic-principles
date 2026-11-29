@@ -112,7 +112,7 @@ describe('draft and commit', () => {
   });
 
   it('malformed YAML on stdin is E_YAML (exit 2)', () => {
-    const r = sb.run(['principle', 'draft'], 'statement: [not, allowed]\n');
+    const r = sb.run(['principle', 'draft'], 'statement: {not: allowed}\n');
     assert.equal(r.status, 2);
     assert.equal(r.env.errors[0]!.code, 'E_YAML');
   });

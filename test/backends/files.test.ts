@@ -129,7 +129,7 @@ test('the body is kept across updates when none is passed', () => {
 
 test('a hand-broken file comes back invalid with a line number', () => {
   const path = join(store(), 'principles', 'P-0000009--broken.md');
-  writeFileSync(path, '---\nid: P-0000009\nstatement: [oops]\n---\nbody\n');
+  writeFileSync(path, '---\nid: P-0000009\nstatement: {oops: 1}\n---\nbody\n');
   const fresh = new FilesBackend({ root: store() });
   const rec = fresh.get('principle', 'P-0000009')!;
   assert.equal(rec.valid, false);
@@ -198,6 +198,15 @@ test('fingerprint changes after a write and is stable otherwise', () => {
   assert.equal(backend.fingerprint(), f1);
   backend.put({ kind: 'principle', entity: principle({ statement: 'Prefer tiny changes.' }) }, 1);
   assert.notEqual(backend.fingerprint(), f1);
+});
+
+test('fingerprint ignores ledger appends', () => {
+  backend.put({ kind: 'principle', entity: principle() }, null);
+  const f0 = backend.fingerprint();
+  backend.append('ledger', [{ at: '2026-11-29T12:00:00Z', id: 'P-0000001', mv: 1, outcome: 'confirmed' }]);
+  assert.equal(backend.fingerprint(), f0);
+  backend.put({ kind: 'principle', entity: principle({ statement: 'Prefer tiny changes.' }) }, 1);
+  assert.notEqual(backend.fingerprint(), f0);
 });
 
 test('file content is byte-stable when the same entity is put twice', () => {

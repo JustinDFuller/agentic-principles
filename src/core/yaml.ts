@@ -10,9 +10,10 @@ import { PrinciplesError } from './errors.ts';
 //   - integers, null (`null` or `~`), booleans (`true` / `false`)
 //   - literal block scalars `|` (clip) and `|-` (strip)
 //   - the empty collections `[]` and `{}`
+//   - single-line flow lists of scalars on input, e.g. [a, "b c"] (the writer always emits block lists)
 //   - full-line comments (ignored, not preserved)
 // Rejected with E_YAML (never misparsed):
-//   - flow collections, anchors, aliases, tags, folded `>` scalars
+//   - flow mappings and nested flow collections, anchors, aliases, tags, folded `>` scalars
 //   - inline comments and plain scalars containing ": " or " #"
 //   - duplicate keys, tabs in indentation, multi-line quoted scalars
 
@@ -189,6 +190,7 @@ function parseScalar(text: string, lineNo: number): YamlValue {
   if (text.startsWith("'")) return parseSingleQuoted(text, lineNo);
   if (text === '[]') return [];
   if (text === '{}') return {};
+  if (text.startsWith('[') && text.endsWith(']') && text !== '[]') return parseFlowSequence(text, lineNo);
   if (/^[\[{&*!>%@`]/.test(text)) {
     fail(lineNo, `unsupported YAML syntax "${text}"`, 'Flow collections, anchors, aliases, tags and folded scalars are not allowed; quote the value');
   }
@@ -208,6 +210,50 @@ function parseScalar(text: string, lineNo: number): YamlValue {
     fail(lineNo, `ambiguous plain value "${text}"`, 'YAML readers disagree on this word; wrap it in double quotes');
   }
   return text;
+}
+
+// A single-line flow sequence of scalars, e.g. `[a, "b, c", 3]`.
+function parseFlowSequence(text: string, lineNo: number): YamlValue[] {
+  const inner = text.slice(1, -1);
+  if (inner.trim() === '') return [];
+  const raw: string[] = [];
+  let cur = '';
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < inner.length; i++) {
+    const c = inner[i]!;
+    if (quote === '"') {
+      cur += c;
+      if (c === '\\' && i + 1 < inner.length) cur += inner[++i]!;
+      else if (c === '"') quote = null;
+      continue;
+    }
+    if (quote === "'") {
+      if (c === "'" && inner[i + 1] === "'") {
+        cur += "''";
+        i++;
+        continue;
+      }
+      cur += c;
+      if (c === "'") quote = null;
+      continue;
+    }
+    if (c === ',') {
+      raw.push(cur);
+      cur = '';
+      continue;
+    }
+    if (c === '"' || c === "'") quote = c;
+    cur += c;
+  }
+  raw.push(cur);
+  return raw.map((item) => {
+    const t = item.trim();
+    if (t.startsWith('[') || t.startsWith('{')) {
+      fail(lineNo, 'nested flow collections are not supported', 'Use a block list instead');
+    }
+    if (t === '') fail(lineNo, 'empty item in flow list');
+    return parseScalar(t, lineNo);
+  });
 }
 
 function parseDoubleQuoted(text: string, lineNo: number): string {

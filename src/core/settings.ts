@@ -6,7 +6,7 @@ import type { YamlMap } from './yaml.ts';
 // Autonomy settings (plan section 7). A profile supplies defaults; config.yaml
 // overrides single keys, each optionally carrying the principle it rests on.
 
-type Def = { kind: 'enum'; values: readonly string[] } | { kind: 'int'; min: number };
+type Def = { kind: 'enum'; values: readonly string[] } | { kind: 'int'; min: number } | { kind: 'number'; min: number };
 export type SettingValue = string | number;
 
 export const SETTING_DEFS: Record<string, Def> = {
@@ -25,6 +25,7 @@ export const SETTING_DEFS: Record<string, Def> = {
   'inject.index_max_chars': { kind: 'int', min: 1 },
   'inject.prompt_max_chars': { kind: 'int', min: 1 },
   'inject.prompt_top_k': { kind: 'int', min: 1 },
+  'inject.prompt_min_score': { kind: 'number', min: 0 },
 };
 
 export const PROFILES: Record<string, Record<string, SettingValue>> = {
@@ -44,6 +45,8 @@ export const PROFILES: Record<string, Record<string, SettingValue>> = {
     'inject.index_max_chars': 5500,
     'inject.prompt_max_chars': 4000,
     'inject.prompt_top_k': 3,
+    // Model default: the lowest retrieval score that injects a principle. To be confirmed with the user at onboarding.
+    'inject.prompt_min_score': 2.5,
   },
 };
 
@@ -76,11 +79,12 @@ export function validateSettingValue(key: string, raw: unknown): SettingValue {
     }
     return raw;
   }
-  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : NaN;
-  if (!Number.isInteger(n) || n < def.min) {
+  const decimal = def.kind === 'number';
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && (decimal ? /^\d+(\.\d+)?$/ : /^\d+$/).test(raw) ? Number(raw) : NaN;
+  if (!(decimal ? Number.isFinite(n) : Number.isInteger(n)) || n < def.min) {
     throw new PrinciplesError('E_INVALID', `"${String(raw)}" is not a valid value for ${key}`, {
       field: key,
-      hint: `Use a whole number of at least ${def.min}`,
+      hint: `Use ${decimal ? 'a number' : 'a whole number'} of at least ${def.min}`,
     });
   }
   return n;

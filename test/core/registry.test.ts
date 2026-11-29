@@ -292,7 +292,7 @@ test('list passes filters through', () => {
 
 test('invalid records are returned with an invalid warning', () => {
   const { registry } = build([{ name: 'user' }]);
-  writeFileSync(join(root, 'user', 'principles', 'P-0000007--bad.md'), '---\nid: P-0000007\nstatement: [oops]\n---\n');
+  writeFileSync(join(root, 'user', 'principles', 'P-0000007--bad.md'), '---\nid: P-0000007\nstatement: {oops: 1}\n---\n');
   const got = registry.get('P-0000007');
   assert.equal(got.valid, false);
   assert.equal(got.warnings.length, 1);

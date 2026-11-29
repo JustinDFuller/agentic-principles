@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 
 // Ids are a kind prefix plus 7 Crockford base32 characters (35 bits). They
 // never encode scope, so a principle keeps its id when it moves between
@@ -28,6 +28,15 @@ export function generateId(kind: IdKind): string {
   let body = '';
   for (let i = 0; i < ID_BODY_LENGTH; i++) body += ALPHABET[randomInt(ALPHABET.length)];
   return `${PREFIXES[kind]}-${body}`;
+}
+
+// The same harness session always gets the same tag: 7 Crockford characters
+// taken from the sha256 of the harness's own session id.
+export function sessionTag(harnessSessionId: string): string {
+  const digest = createHash('sha256').update(harnessSessionId).digest();
+  let body = '';
+  for (let i = 0; i < ID_BODY_LENGTH; i++) body += ALPHABET[digest[i]! % ALPHABET.length];
+  return `${PREFIXES.session}-${body}`;
 }
 
 // Accepts user or model input: case-insensitive, Crockford substitutions

@@ -1,6 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import type { LedgerEvent } from '../../src/backends/backend.ts';
+import { loadConfig, openRegistry, resolvePaths, type Paths } from '../../src/core/config.ts';
+import type { Registry } from '../../src/core/registry.ts';
 import { cleanup, tmpDir } from '../helpers.ts';
 
 export const LAUNCHER = resolve(import.meta.dirname, '..', '..', 'principles');
@@ -24,6 +27,7 @@ export class Sandbox {
   readonly home = join(this.root, 'home');
   readonly state = join(this.root, 'state');
   readonly store = join(this.root, 'store');
+  readonly cache = join(this.root, 'cache');
 
   run(args: string[], input?: string, extraEnv: Record<string, string> = {}): Result {
     const r = spawnSync(process.execPath, [LAUNCHER, ...args], {
@@ -33,6 +37,7 @@ export class Sandbox {
         PATH: process.env.PATH ?? '',
         PRINCIPLES_HOME: this.home,
         PRINCIPLES_STATE_DIR: this.state,
+        PRINCIPLES_CACHE_DIR: this.cache,
         PRINCIPLES_FAKE_NOW: '2026-11-29T12:00:00Z',
         ...extraEnv,
       },
@@ -59,6 +64,26 @@ export class Sandbox {
     const c = this.run(['commit', d.env.data.token, '--approved']);
     if (!c.env.ok) throw new Error(`commit failed: ${c.stdout}`);
     return c.env.data.id as string;
+  }
+
+  paths(): Paths {
+    return resolvePaths({ PRINCIPLES_HOME: this.home, PRINCIPLES_STATE_DIR: this.state, PRINCIPLES_CACHE_DIR: this.cache });
+  }
+
+  registry(): Registry {
+    return openRegistry(loadConfig(this.paths()));
+  }
+
+  ledger(): LedgerEvent[] {
+    return this.registry().readLedger();
+  }
+
+  // Test-only shortcut: set a principle's maturity directly, as a long track
+  // record would have.
+  setMaturity(id: string, maturity: string): void {
+    const registry = this.registry();
+    const rec = registry.get(id);
+    registry.write('principle', { ...rec.entity, maturity }, rec.version);
   }
 
   filesIn(dir: string): string[] {

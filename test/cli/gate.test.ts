@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { sessionTag } from '../../src/core/ids.ts';
+import { Sandbox } from './harness.ts';
+
+const S1 = sessionTag('one');
+const STATEMENT = 'Prefer deleting dead code over hiding it behind flags.';
+
+describe('gate and resolve (CLI)', () => {
+  let sb: Sandbox;
+  let p: string;
+  beforeEach(() => {
+    sb = new Sandbox();
+    sb.init();
+    p = sb.commitPrinciple(STATEMENT, '  keywords:\n    - feature flag\n');
+  });
+  afterEach(() => sb.cleanup());
+
+  const gate = (trigger: string, text: string, ...extra: string[]) => sb.run(['gate', '--trigger', trigger, '--session', S1, ...extra], text);
+  const set = (k: string, v: string) => assert.equal(sb.run(['settings', 'set', k, v]).status, 0);
+
+  it('a requirement is routed to the plan, not drafted as a principle', () => {
+    const r = gate('preference', 'The API returns 404 for missing users', '--kind-guess', 'requirement');
+    assert.equal(r.status, 0, r.stdout);
+    assert.equal(r.env.data.action, 'route_requirement');
+    assert.deepEqual(r.env.next, [
+      'Tell the user this looks like a requirement for this project, not a principle',
+      'Offer to add it to the active plan or spec, and write it only if they agree (P-B)',
+      'Then ask once why they want it; if the answer is a general belief, run principles gate again with --trigger preference',
+    ]);
+  });
+
+  it('usage: trigger and session are required, conflict needs --between', () => {
+    assert.equal(sb.run(['gate', '--session', S1], 'x').env.errors[0]!.code, 'E_USAGE');
+    assert.equal(sb.run(['gate', '--trigger', 'nope', '--session', S1], 'x').env.errors[0]!.code, 'E_USAGE');
+    assert.equal(sb.run(['gate', '--trigger', 'fork'], 'x').env.errors[0]!.code, 'E_USAGE');
+    const r = gate('conflict', 'a vs b');
+    assert.equal(r.status, 1);
+    assert.equal(r.env.errors[0]!.code, 'E_USAGE');
+    assert.equal(gate('fork', 'x', '--blocking', 'maybe').env.errors[0]!.code, 'E_USAGE');
+  });
+
+  it('a conflict goes to resolve', () => {
+    const q = sb.commitPrinciple('Prefer clear names.');
+    const r = gate('conflict', 'naming vs removal', '--between', `${p},${q}`);
+    assert.equal(r.status, 0, r.stdout);
+    assert.equal(r.env.data.action, 'resolve');
+    assert.deepEqual([r.env.data.resolve.result, r.env.data.resolve.reason], ['unresolved', 'no_rule']);
+    assert.equal(r.env.data.message, `Conflict: ${p} vs ${q} — no recorded relation or meta-principle decides this`);
+    assert.match(r.env.next[0]!, /^Ask the user with these options:/);
+    const rel = sb.run(['relation', 'draft'], `type: precedes\nfrom: ${p}\nto: ${q}\nrationale: Removal comes first.\n`);
+    sb.run(['commit', rel.env.data.token, '--approved']);
+    const again = gate('conflict', 'naming vs removal', '--between', `${p},${q}`);
+    assert.equal(again.env.data.resolve.winner, p);
+    assert.match(again.env.data.message, /^Resolved: /);
+  });
+
+  it('a candidate rejected before is not proposed again', () => {
+    const d = sb.run(['case', 'draft', '--session', S1], 'situation: User was asked to adopt a rule about commit message length.\ndecision: Always limit commit messages to 50 characters.\noutcome: rejected\n');
+    assert.equal(d.status, 0, d.stdout);
+    const c = sb.run(['commit', d.env.data.token, '--approved']);
+    const r = gate('preference', 'Always limit commit messages to 50 characters please');
+    assert.equal(r.env.data.action, 'none');
+    assert.equal(r.env.data.reason, 'rejected before');
+    assert.deepEqual(r.env.data.rejected, { case: c.env.data.id, decision: 'Always limit commit messages to 50 characters.' });
+    // unrelated words are not blocked
+    assert.equal(gate('preference', 'Use tabs in Makefiles').env.data.action, 'elicit');
+  });
+
+  it('a correction against an existing principle is a revision candidate', () => {
+    const r = gate('correction', 'No, a feature flag is fine here');
+    assert.equal(r.status, 0, r.stdout);
+    assert.deepEqual([r.env.data.action, r.env.data.mode, r.env.data.target, r.env.data.target_version], ['elicit', 'revise', p, 1]);
+    assert.equal(r.env.data.matches[0].id, p);
+    assert.equal(r.env.data.ask_now, true);
+    assert.equal(r.env.next[0], `Draft it: principles principle revise ${p} --expected-version 1`);
+    assert.equal(r.env.next[1], 'Present data.card as a Principle check with options: the hypothesis, an alternative, a narrower version, "It\'s a requirement for this project", "Just this case"');
+    assert.equal(r.env.next[2], 'Mark an option (Recommended) only if a principle or quoted evidence supports it, and cite it (R9)');
+    assert.equal(gate('boundary', 'this feature flag case is odd').env.data.mode, 'revise');
+  });
+
+  it('a preference matching an existing principle applies it, cited by maturity', () => {
+    for (const trigger of ['preference', 'fork', 'default_mismatch']) {
+      const r = gate(trigger, 'Should I keep the feature flag?');
+      assert.equal(r.env.data.action, 'apply_existing', trigger);
+      assert.equal(r.env.data.matches[0].cite, `Applying ${p}: "${STATEMENT}"`);
+      assert.deepEqual(r.env.next, ['Cite the principle in your reply exactly as data.matches[0].cite']);
+    }
+    sb.setMaturity(p, 'tested');
+    assert.equal(gate('preference', 'Should I keep the feature flag?').env.data.matches[0].cite, `[${p}]`);
+    sb.setMaturity(p, 'stable');
+    assert.equal(gate('preference', 'Should I keep the feature flag?').env.data.matches[0].cite, `[${p}]`);
+    const m = gate('preference', 'Should I keep the feature flag?').env.data.matches[0];
+    assert.deepEqual(Object.keys(m).sort(), ['cite', 'id', 'maturity', 'score', 'statement', 'strength']);
+  });
+
+  it('no match elicits a new principle', () => {
+    const r = gate('preference', 'I like tabs more than spaces');
+    assert.deepEqual([r.env.data.action, r.env.data.mode, r.env.data.matches], ['elicit', 'create', []]);
+    assert.equal(r.env.next[0], `Draft it: principles principle draft --session ${S1}`);
+    assert.equal(r.env.data.target, undefined);
+    // a correction with nothing to revise is also a new principle
+    assert.equal(gate('correction', 'No, tabs please').env.data.mode, 'create');
+  });
+
+  it('ask.policy decides ask_now', () => {
+    assert.equal(gate('preference', 'tabs').env.data.ask_now, true);
+    set('ask.policy', 'reversibility');
+    assert.equal(gate('preference', 'tabs', '--blocking', 'no').env.data.ask_now, false);
+    assert.equal(gate('preference', 'tabs').env.data.ask_now, false);
+    assert.equal(gate('preference', 'tabs', '--blocking', 'yes').env.data.ask_now, true);
+    set('ask.policy', 'batch');
+    assert.equal(gate('preference', 'tabs', '--blocking', 'yes').env.data.ask_now, false);
+  });
+
+  it('headless follows ask.headless', () => {
+    const halt = gate('preference', 'tabs', '--headless');
+    assert.equal(halt.env.data.action, 'elicit');
+    assert.equal(halt.env.data.halt, true);
+    assert.equal(halt.env.data.proceed_with_assumption, undefined);
+    assert.equal(halt.env.next[0], 'Stop before the value-laden step and end your reply with the Principle check as your output; do not proceed on an assumption');
+    assert.equal(gate('preference', 'tabs').env.data.halt, undefined);
+
+    set('ask.headless', 'assume_and_flag');
+    const assume = gate('preference', 'tabs', '--headless');
+    assert.deepEqual([assume.env.data.action, assume.env.data.halt, assume.env.data.proceed_with_assumption], ['elicit', false, true]);
+
+    set('ask.headless', 'apply_only');
+    const apply = gate('preference', 'tabs', '--headless');
+    assert.deepEqual([apply.env.data.action, apply.env.data.reason], ['none', 'headless apply_only']);
+    // applying an existing principle needs no one to answer
+    assert.equal(gate('preference', 'Should I keep the feature flag?', '--headless').env.data.action, 'apply_existing');
+  });
+
+  it('resolve evaluates --tags and --project against relation conditions', () => {
+    const q = sb.commitPrinciple('Prefer clear names.');
+    const rel = sb.run(['relation', 'draft'], `type: precedes\nfrom: ${q}\nto: ${p}\nwhen:\n  tags_any:\n    - api\n  projects:\n    - web\nrationale: Names matter most in public APIs.\n`);
+    const r1 = sb.run(['commit', rel.env.data.token, '--approved']).env.data.id;
+    const hit = sb.run(['resolve', p, q, '--tags', 'api,x', '--project', 'web', '--paths', 'src/a.ts']);
+    assert.equal(hit.status, 0, hit.stdout);
+    assert.deepEqual([hit.env.data.result, hit.env.data.winner, hit.env.data.loser, hit.env.data.via, hit.env.data.derived], ['resolved', q, p, [r1], false]);
+    assert.equal(hit.env.data.message, `Resolved: ${q} over ${p} (via ${r1})`);
+    const miss = sb.run(['resolve', p, q, '--tags', 'api']);
+    assert.equal(miss.env.data.result, 'unresolved');
+    assert.equal(miss.env.next.length, 2);
+    assert.equal(sb.run(['resolve', p, p]).env.errors[0]!.code, 'E_INVALID');
+    assert.equal(sb.run(['resolve', p]).env.errors[0]!.code, 'E_USAGE');
+  });
+});

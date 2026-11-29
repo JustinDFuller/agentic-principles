@@ -140,3 +140,29 @@ export function summaryOf(entity: YamlMap): string {
   if (typeof entity.type === 'string') return `${String(asMap(entity.from)?.id)} ${entity.type} ${String(asMap(entity.to)?.id)}`;
   return '';
 }
+
+export function requireSession(raw: string | undefined): string {
+  const tag = sessionFlag(raw);
+  if (tag === undefined) throw new PrinciplesError('E_USAGE', '--session S-XXXXXXX is required', { hint: 'Use the session tag from the session start context' });
+  return tag;
+}
+
+// "P-A,P-B" -> normalized ids; a malformed id is a usage error.
+export function idList(raw: string | undefined, flagName: string): string[] {
+  if (raw === undefined) return [];
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s !== '')
+    .map((s) => {
+      const id = normalizeId(s);
+      if (id === null) throw new PrinciplesError('E_USAGE', `${flagName} must list ids like P-XXXXXXX, got "${s}"`);
+      return id;
+    });
+}
+
+export function intFlag(raw: string | undefined, flagName: string): number | undefined {
+  if (raw === undefined) return undefined;
+  if (!/^\d+$/.test(raw)) throw new PrinciplesError('E_USAGE', `${flagName} must be a whole number`);
+  return Number(raw);
+}

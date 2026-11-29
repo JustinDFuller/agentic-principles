@@ -99,8 +99,7 @@ function field(label: string, value: string): string {
   return head + wrap(value, WIDTH - head.length, ' '.repeat(head.length)).join('\n');
 }
 
-function quoted(statement: string): string {
-  const head = '  ';
+function quoted(statement: string, head = '  '): string {
   return head + wrap(`"${statement}"`, WIDTH - head.length - 1, `${head} `).join('\n');
 }
 
@@ -299,3 +298,97 @@ export function renderLegend(): string {
     ] as const).map(([m, d]) => `  ${m.padEnd(22)} ${d}`),
   ].join('\n');
 }
+
+// ---------------------------------------------------------------- checkpoint
+
+export const CHECKPOINT_OPTIONS = ['Looks right — save', "Something's wrong", 'Review later'] as const;
+
+export interface CheckpointView {
+  entries: Array<{ id: string; maturity: string; statement: string; where?: string }>;
+  // True when any entry is from an earlier turn or session.
+  sinceLastReview: boolean;
+  autoLogged: number;
+  promotions: Array<{ id: string; confirmed: number; to: string }>;
+  firmingOffers: string[];
+  heldFromEarlierSessions: number;
+}
+
+export function renderCheckpoint(v: CheckpointView): string {
+  if (v.entries.length === 0 && v.autoLogged === 0 && v.promotions.length === 0 && v.heldFromEarlierSessions === 0) {
+    return `${MARKERS.checkpoint} — nothing to review`;
+  }
+  const lines: string[] = [];
+  if (v.entries.length === 0) lines.push(`${MARKERS.checkpoint} — nothing to review`);
+  else {
+    lines.push(`${MARKERS.checkpoint} — ${v.sinceLastReview ? 'since your last review' : 'this turn'}`);
+    for (const e of v.entries) {
+      lines.push(`  Applied  ${e.id}  (${e.maturity})`);
+      lines.push(quoted(e.statement, '    '));
+      if (e.where !== undefined && e.where !== '') lines.push(`    ${wrap(`where: ${e.where}`, WIDTH - 4, ' '.repeat(10)).join('\n')}`);
+    }
+  }
+  if (v.autoLogged > 0) lines.push(`  Auto-logged: ${v.autoLogged} uses of stable principles`);
+  for (const p of v.promotions) lines.push(`  Ready to promote: ${p.id} — ${p.confirmed} confirmed uses → ${p.to}`);
+  for (const id of v.firmingOffers) lines.push(`  Firmer version available: ${id} — offer firmer wording when it becomes stable`);
+  if (v.heldFromEarlierSessions > 0) lines.push(`  Held from earlier sessions: ${v.heldFromEarlierSessions} entries`);
+  return lines.join('\n');
+}
+
+export const CHECKPOINT_MESSAGES = {
+  saved: (confirmed: number, promoted: Array<{ id: string; to: string }>) =>
+    `Checkpoint saved: ${confirmed} uses confirmed${promoted.map((p) => `; promoted ${p.id} to ${p.to}`).join('')}`,
+  correctedWasReset: (id: string) => `Noted: ${id} was wrong here; it is back to workshop`,
+  corrected: (id: string) => `Noted: ${id} was wrong here`,
+  deferred: 'Kept for later review',
+  correctionSummary: (note: string | undefined) => `correction: ${note !== undefined && note !== '' ? note : 'user said this use was wrong'}`,
+  promotionSummary: (from: string, to: string, uses: number, sessions: number) => `${from} → ${to} (${uses} confirmed uses, ${sessions} sessions)`,
+  askWhatWasWrong: (id: string, version: number) => `Ask the user what was wrong, then run: principles principle revise ${id} --expected-version ${version}`,
+  pending: (held: number, drafts: number) => `Pending: ${held} held checkpoint entries; ${drafts} open drafts`,
+} as const;
+
+// ---------------------------------------------------------------- retrieval cue
+
+// A prompt matching one of these (case-insensitive, at a word boundary) may be
+// a correction or a stated preference.
+export const CUE_PHRASES = [
+  'no,', 'no.', 'instead', "don't", 'do not', 'always', 'never', 'i prefer', "i'd rather", 'why did you', 'stop ', 'please don\'t', "that's wrong",
+] as const;
+
+export const CUE_TEXT = 'Possible correction or preference: consider a principle check (run principles gate).';
+
+export function renderTermIndexLine(t: YamlMap): string {
+  return `${str(t.id)} ${str(t.term)} — ${str(t.definition)}`;
+}
+
+// ---------------------------------------------------------------- conflicts
+
+export const CONFLICT_REASONS = {
+  no_rule: 'no recorded relation or meta-principle decides this',
+  edge_conflict: 'recorded relations point both ways',
+  asked_by: (metaId: string) => `meta-principle ${metaId} asks you to decide`,
+  meta_disagreement: 'meta-principles disagree',
+  tension: 'you decide these case by case (tension); earlier cases are listed',
+} as const;
+
+export const CONFLICT_NEXT = (a: string, b: string): string[] => [
+  `Ask the user with these options: ${a} this time; ${a} generally (record a relation); ${b} this time; ${b} generally; only under a condition; revise one of them`,
+  'Record the outcome with: principles case draft, and principles relation draft if they chose "generally"',
+];
+
+// ---------------------------------------------------------------- gate
+
+export const GATE_NEXT = {
+  routeRequirement: [
+    'Tell the user this looks like a requirement for this project, not a principle',
+    'Offer to add it to the active plan or spec, and write it only if they agree (P-B)',
+    'Then ask once why they want it; if the answer is a general belief, run principles gate again with --trigger preference',
+  ],
+  draft: (session: string) => `Draft it: principles principle draft --session ${session}`,
+  revise: (target: string, version: number) => `Draft it: principles principle revise ${target} --expected-version ${version}`,
+  present:
+    'Present data.card as a Principle check with options: the hypothesis, an alternative, a narrower version, "It\'s a requirement for this project", "Just this case"',
+  recommend: 'Mark an option (Recommended) only if a principle or quoted evidence supports it, and cite it (R9)',
+  halt: 'Stop before the value-laden step and end your reply with the Principle check as your output; do not proceed on an assumption',
+  applyExisting: 'Cite the principle in your reply exactly as data.matches[0].cite',
+  rejected: 'The user rejected this before; do not propose it again',
+} as const;

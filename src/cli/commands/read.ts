@@ -1,6 +1,7 @@
 import { loadDraft } from '../../core/drafts.ts';
 import { PrinciplesError } from '../../core/errors.ts';
 import { kindOfId, normalizeId, RECORD_KINDS, type RecordKind } from '../../core/ids.ts';
+import { maturityEvidence, thresholdsFrom } from '../../core/maturity.ts';
 import { getSetting } from '../../core/settings.ts';
 import { MESSAGES, renderIndexLine, renderLegend, renderRelationLine } from '../../core/vocabulary.ts';
 import type { YamlMap } from '../../core/yaml.ts';
@@ -71,7 +72,7 @@ export function show(args: string[]): CommandResult {
   const allowed = ['relations', 'terms', 'cases'];
   const bad = withs.filter((w) => !allowed.includes(w));
   if (bad.length > 0) throw new PrinciplesError('E_USAGE', `unknown --with value: ${bad.join(', ')}`, { hint: `Allowed: ${allowed.join(', ')}` });
-  const { registry } = openStore();
+  const { config, registry } = openStore();
   const rec = registry.get(positionals[0]!);
   const data: Record<string, unknown> = {
     record: rec.entity,
@@ -84,6 +85,7 @@ export function show(args: string[]): CommandResult {
     card: rec.valid ? renderCard(rec.kind, rec.entity, registry) : null,
   };
   const id = String(rec.entity.id);
+  if (rec.kind === 'principle' && rec.valid) data.maturity = maturityEvidence(rec.entity, registry.readLedger(), thresholdsFrom(config));
   if (withs.includes('relations')) {
     data.relations = registry
       .list('relation')

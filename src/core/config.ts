@@ -17,13 +17,17 @@ export interface Paths {
   configPath: string;
   stateDir: string;
   draftsDir: string;
+  sessionsDir: string;
+  journalDir: string;
+  cacheDir: string;
 }
 
 export interface SourceEntry {
   name: string;
-  backend: 'files';
+  backend: 'files' | 'json-index';
   role: SourceRole;
   scope: { level: ScopeLevel; key: string };
+  indexes?: string; // for an index source: the name of the source it caches
   path: string; // as written in config.yaml; may start with "~/"
   trusted: boolean;
 }
@@ -59,7 +63,19 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env): Paths {
     nonEmpty(env.PRINCIPLES_STATE_DIR) ??
       (xdg !== undefined ? join(xdg, 'agentic-principles') : join(homedir(), '.local', 'state', 'agentic-principles')),
   );
-  return { home, configPath: join(home, 'config.yaml'), stateDir, draftsDir: join(stateDir, 'drafts') };
+  const xdgCache = nonEmpty(env.XDG_CACHE_HOME);
+  const cacheDir = expandHome(
+    nonEmpty(env.PRINCIPLES_CACHE_DIR) ?? (xdgCache !== undefined ? join(xdgCache, 'agentic-principles') : join(homedir(), '.cache', 'agentic-principles')),
+  );
+  return {
+    home,
+    configPath: join(home, 'config.yaml'),
+    stateDir,
+    draftsDir: join(stateDir, 'drafts'),
+    sessionsDir: join(stateDir, 'sessions'),
+    journalDir: join(stateDir, 'journal'),
+    cacheDir,
+  };
 }
 
 function asMap(v: unknown): YamlMap | undefined {
@@ -88,7 +104,10 @@ export function loadConfig(paths: Paths = resolvePaths()): Config {
     for (const k of ['name', 'path'] as const) if (typeof m[k] !== 'string' || m[k] === '') throw bad(`${at}.${k}`, 'is required');
     const role = m.role ?? 'primary';
     if (role !== 'primary' && role !== 'mirror' && role !== 'index') throw bad(`${at}.role`, 'must be primary, mirror or index');
-    if (m.backend !== 'files') throw bad(`${at}.backend`, 'must be "files"');
+    if (m.backend !== 'files' && m.backend !== 'json-index') throw bad(`${at}.backend`, 'must be "files" or "json-index"');
+    if (m.backend === 'json-index' && (role !== 'index' || typeof m.indexes !== 'string' || m.indexes === '')) {
+      throw bad(`${at}`, 'a json-index source needs role "index" and "indexes: <source name>"');
+    }
     const scope = asMap(m.scope);
     const level = scope?.level;
     if (typeof level !== 'string' || !(SCOPE_LEVELS as readonly string[]).includes(level)) {
@@ -96,9 +115,10 @@ export function loadConfig(paths: Paths = resolvePaths()): Config {
     }
     return {
       name: m.name as string,
-      backend: 'files',
+      backend: m.backend as 'files' | 'json-index',
       role,
       scope: { level: level as ScopeLevel, key: typeof scope?.key === 'string' ? scope.key : userKey },
+      ...(typeof m.indexes === 'string' ? { indexes: m.indexes } : {}),
       path: m.path as string,
       trusted: m.trusted === true,
     };
@@ -121,6 +141,7 @@ export function configToYaml(config: Config): YamlMap {
       backend: s.backend,
       role: s.role,
       scope: { level: s.scope.level, key: s.scope.key },
+      ...(s.indexes !== undefined ? { indexes: s.indexes } : {}),
       path: s.path,
       trusted: s.trusted,
     })) as YamlValue[],
@@ -149,6 +170,7 @@ export function sourceConfigs(config: Config): SourceConfig[] {
     backend: s.backend,
     role: s.role,
     scope: { level: s.scope.level, key: s.scope.key },
+    ...(s.indexes !== undefined ? { indexes: s.indexes } : {}),
     path: expandHome(s.path),
     trusted: s.trusted,
   }));

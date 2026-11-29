@@ -38,7 +38,18 @@ export function init(args: string[]): CommandResult {
     schema: CONFIG_SCHEMA,
     profile: 'hands-on',
     user: { key },
-    sources: [{ name: 'user', backend: 'files', role: 'primary', scope: { level: 'user', key }, path: abbreviateHome(store), trusted: true }],
+    sources: [
+      { name: 'user', backend: 'files', role: 'primary', scope: { level: 'user', key }, path: abbreviateHome(store), trusted: true },
+      {
+        name: 'user-index',
+        backend: 'json-index',
+        role: 'index',
+        scope: { level: 'user', key },
+        indexes: 'user',
+        path: abbreviateHome(join(paths.cacheDir, 'index-user.json')),
+        trusted: true,
+      },
+    ],
     settings: {},
     extra: {},
   };

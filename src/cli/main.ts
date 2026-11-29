@@ -1,11 +1,16 @@
 import { PrinciplesError } from '../core/errors.ts';
 import { errorEnvelope, exitCodeFor, okEnvelope, renderEnvelope, type CommandResult, type Envelope } from './envelope.ts';
 import { caseDraft } from './commands/case.ts';
+import { checkpointCommit, checkpointCorrect, checkpointDefer, checkpointSessionEnd, checkpointShow, pending } from './commands/checkpoint.ts';
 import { doctor } from './commands/doctor.ts';
 import { commit, draftDiscard, draftList, draftShow } from './commands/draft.ts';
 import { principleDraft, principleMerge, principleRetire, principleRevise } from './commands/principle.ts';
+import { indexRebuild } from './commands/indexcmd.ts';
+import { journalRecord } from './commands/journal.ts';
 import { legend, list, renderCmd, show } from './commands/read.ts';
 import { relationDraft, relationRetire } from './commands/relation.ts';
+import { gate, resolveCmd } from './commands/resolve.ts';
+import { relevant, search } from './commands/retrieve.ts';
 import { settingsSet, settingsShow } from './commands/settings.ts';
 import { init, status } from './commands/setup.ts';
 import { termDraft, termRevise } from './commands/term.ts';
@@ -27,6 +32,14 @@ const COMMANDS: Record<string, Handler | Record<string, Handler>> = {
   draft: { show: draftShow, list: draftList, discard: draftDiscard },
   settings: { show: settingsShow, set: settingsSet },
   render: renderCmd,
+  search,
+  relevant,
+  resolve: resolveCmd,
+  gate,
+  pending,
+  journal: { record: journalRecord },
+  checkpoint: { show: checkpointShow, commit: checkpointCommit, correct: checkpointCorrect, defer: checkpointDefer, 'session-end': checkpointSessionEnd },
+  index: { rebuild: indexRebuild },
 };
 
 function usage(message: string): PrinciplesError {

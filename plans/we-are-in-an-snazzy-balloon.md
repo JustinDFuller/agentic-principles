@@ -67,7 +67,7 @@ You approved both terms, and they ship as seed Terms (T3, T4):
 
 ## 2. Requirements for v1, each citing the principle that steered it
 
-The principles (P-A … P-H) are listed in Appendix A.
+The principles (P-A … P-J) are listed in Appendix A.
 
 | # | Requirement | Steered by |
 |---|---|---|
@@ -490,6 +490,8 @@ Principle P-7K3M9XQ — workshop (new, still being shaped)
 | P-F | Recommend only with a cited basis. | An unbacked recommendation imports the advisor's notion of "good" and anchors the answer. | Recommending |
 | P-G | Plugin tools avoid third-party runtime dependencies; dev-only tools are fine. | *Not yet stated. Ask at onboarding.* | Runtime, dev deps |
 | P-H | Prefer Opus for planning, design and review, Sonnet for carrying out the planned work, and Haiku for small, clearly defined tasks. | The most capable model costs more and runs slower than well-specified work needs, each model does best on the work it suits, and handing work to a smaller model forces the plan to be explicit enough to follow. | Stated by you mid-build, 2026-11-29. Also recorded in `~/.claude/CLAUDE.md` until the store exists. |
+| P-I | When asking to take an action, offer to do it this once, not do it, or do something else; for actions that will recur, also offer to do it from now on without asking. | Routine actions stop needing a question once approved, a real alternative is always on the table, and every action — including a standing approval — stays my choice, with less oversight as trust is earned. | Stated by you mid-build, 2026-11-29. Also recorded in `~/.claude/CLAUDE.md` until the store exists. |
+| P-J | When the user chooses to approve an action from now on, ask how far that approval reaches: this session, this project, or all projects. | A standing approval should reach only as far as the user intends. | Your answer about reach, 2026-11-29. **Approved relation: P-J refines P-I.** Also recorded in `~/.claude/CLAUDE.md` until the store exists. |
 
 **Terms** (all approved):
 

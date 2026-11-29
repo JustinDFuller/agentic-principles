@@ -87,7 +87,7 @@ describe('setup and health', () => {
     const file = join(sb.store, 'principles', sb.filesIn('principles').find((f) => f.startsWith(id))!);
     const lines = readFileSync(file, 'utf8').split('\n');
     const idx = lines.findIndex((l) => l.startsWith('strength:'));
-    lines[idx] = 'strength: [should]';
+    lines[idx] = 'strength: {should: 1}';
     writeFileSync(file, lines.join('\n'));
     const r = sb.run(['doctor']);
     assert.equal(r.status, 0);

@@ -113,6 +113,7 @@ export function scanAll(config: Config, fix: boolean): { issues: Issue[]; fixed:
   const issues: Issue[] = [];
   const fixed: Fixed[] = [];
   for (const s of sourceConfigs(config)) {
+    if (s.backend === 'json-index') continue; // a derived cache, not a store
     const r = scanSource(s.name, s.path, fix);
     issues.push(...r.issues);
     fixed.push(...r.fixed);

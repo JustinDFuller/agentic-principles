@@ -1,4 +1,5 @@
 import { FilesBackend } from '../backends/files.ts';
+import { JsonIndexBackend, filterRecords } from '../backends/json-index.ts';
 import type { Backend, LedgerEvent, ListFilter, PutResult, SourceRole, StoredRecord } from '../backends/backend.ts';
 import { PrinciplesError } from './errors.ts';
 import { PREFIXES, RECORD_KINDS, didYouMean, generateId, normalizeId, recordKindOfId, type IdKind, type RecordKind } from './ids.ts';
@@ -7,14 +8,16 @@ import type { YamlMap } from './yaml.ts';
 
 // Composes several sources into one view: routes writes to the scope's
 // primary, merges reads, follows merge forwarding, and reports collisions and
-// divergence. Index-role sources are never read or written in v1, and
-// untrusted sources are ignored entirely.
+// divergence. Index-role sources are derived caches: they serve list() for the
+// source they index while fresh, and are never written directly. Untrusted
+// sources are ignored entirely.
 
 export interface SourceConfig {
   name: string;
-  backend: 'files';
+  backend: 'files' | 'json-index';
   role: SourceRole;
   scope: { level: ScopeLevel; key?: string };
+  indexes?: string; // for an index source: the name of the source it caches
   path: string; // absolute; "~/" is expanded by the caller
   trusted: boolean;
 }
@@ -50,6 +53,9 @@ function lineageKey(rec: StoredRecord): string {
 
 export class Registry {
   private readonly sources: RegistrySource[];
+  // Primary fingerprints are a directory walk, so each is computed once per
+  // registry and dropped whenever this registry writes.
+  private readonly fingerprints = new Map<RegistrySource, string>();
 
   constructor(sources: RegistrySource[]) {
     this.sources = sources.filter((s) => s.config.trusted);
@@ -59,13 +65,68 @@ export class Registry {
     const sources: RegistrySource[] = [];
     for (const config of configs) {
       if (!config.trusted) continue;
-      sources.push({ config, backend: new FilesBackend({ root: config.path, role: config.role }) });
+      const backend =
+        config.backend === 'json-index'
+          ? new JsonIndexBackend({ path: config.path, scope: { level: config.scope.level, key: config.scope.key ?? '' }, role: config.role })
+          : new FilesBackend({ root: config.path, role: config.role });
+      sources.push({ config, backend });
     }
     return new Registry(sources);
   }
 
   sourceNames(): string[] {
     return this.sources.map((s) => s.config.name);
+  }
+
+  private indexFor(source: RegistrySource): { source: RegistrySource; index: JsonIndexBackend } | null {
+    const found = this.sources.find((s) => s.config.role === 'index' && s.config.indexes === source.config.name);
+    return found !== undefined && found.backend instanceof JsonIndexBackend ? { source: found, index: found.backend } : null;
+  }
+
+  private fingerprintOf(source: RegistrySource): string {
+    let fp = this.fingerprints.get(source);
+    if (fp === undefined) {
+      fp = source.backend.fingerprint();
+      this.fingerprints.set(source, fp);
+    }
+    return fp;
+  }
+
+  // Serves a list from the index while its fingerprint matches the primary's;
+  // otherwise reads the primary and refreshes the index. A failed rebuild
+  // never fails the read.
+  private recordsFrom(source: RegistrySource, kind: RecordKind, filter?: ListFilter): StoredRecord[] {
+    const idx = this.indexFor(source);
+    if (idx === null) return source.backend.list(kind, filter);
+    let fp: string;
+    try {
+      fp = this.fingerprintOf(source);
+      if (idx.index.indexedFingerprint() === fp) return idx.index.list(kind, filter);
+    } catch {
+      return source.backend.list(kind, filter);
+    }
+    const all = RECORD_KINDS.flatMap((k) => source.backend.list(k));
+    try {
+      idx.index.rebuild(all, fp);
+    } catch {
+      // best effort
+    }
+    return filterRecords(all, kind, filter);
+  }
+
+  // Forces every index to be rebuilt from its primary.
+  rebuildIndexes(): Array<{ index: string; indexes: string; records: number; path: string }> {
+    const out: Array<{ index: string; indexes: string; records: number; path: string }> = [];
+    for (const source of this.readable()) {
+      const idx = this.indexFor(source);
+      if (idx === null) continue;
+      const fp = source.backend.fingerprint();
+      const all = RECORD_KINDS.flatMap((k) => source.backend.list(k));
+      idx.index.rebuild(all, fp);
+      this.fingerprints.set(source, fp);
+      out.push({ index: idx.source.config.name, indexes: source.config.name, records: all.length, path: idx.index.path });
+    }
+    return out;
   }
 
   // Sources that serve reads: everything trusted except indexes.
@@ -209,7 +270,7 @@ export class Registry {
   list(kind: RecordKind, filter?: ListFilter): ResolvedRecord[] {
     const byId = new Map<string, Hit[]>();
     for (const source of this.readable()) {
-      for (const record of source.backend.list(kind, filter)) {
+      for (const record of this.recordsFrom(source, kind, filter)) {
         const id = record.entity.id;
         if (typeof id !== 'string') continue;
         const hits = byId.get(id) ?? [];
@@ -250,6 +311,7 @@ export class Registry {
     }
     const prepared: YamlMap = { ...entity, provenance: prov };
     const result = target.backend.put({ kind, entity: prepared, ...(body === undefined ? {} : { body }) }, expectedVersion);
+    this.fingerprints.clear();
     this.fanOut(target, kind, prepared, result);
     return { ...result, source: target.config.name };
   }
@@ -263,6 +325,7 @@ export class Registry {
 
   appendLedger(level: ScopeLevel, events: LedgerEvent[]): void {
     this.primaryFor(level).backend.append('ledger', events);
+    this.fingerprints.clear();
   }
 
   readLedger(since?: string): LedgerEvent[] {

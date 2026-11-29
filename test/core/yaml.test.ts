@@ -120,7 +120,7 @@ test('null, tilde and booleans parse', () => {
 });
 
 test('rejected constructs throw E_YAML with a line number', () => {
-  yamlError('a: 1\nb: [1, 2]\n', 2);
+  yamlError('a: 1\nb: {a: 1}\n', 2);
   yamlError('a: 1\nb: {x: 1}\n', 2);
   yamlError('a: &anchor 1\n', 1);
   yamlError('a: *alias\n', 1);
@@ -135,6 +135,14 @@ test('rejected constructs throw E_YAML with a line number', () => {
   yamlError('a: yes\n', 1);
 });
 
+test('flow lists of scalars parse; nested and trailing-comma forms are rejected', () => {
+  assert.deepEqual(parseYaml('tags: [code, design]\n'), { tags: ['code', 'design'] });
+  assert.deepEqual(parseYaml('x: ["a, b", \'c\', 3, true, null]\n'), { x: ['a, b', 'c', 3, true, null] });
+  assert.equal(stringifyYaml({ tags: ['code'] }), 'tags:\n  - code\n');
+  yamlError('x: [a, [b]]\n');
+  yamlError('x: [a, b,]\n');
+});
+
 test('front matter keeps the body', () => {
   const doc = { data: { id: 'x', n: 1 } as YamlMap, body: 'Human notes.\n\nSecond paragraph.\n' };
   const text = stringifyFrontMatter(doc);
@@ -145,7 +153,7 @@ test('front matter keeps the body', () => {
 });
 
 test('front matter errors report file-relative line numbers', () => {
-  const text = '---\na: 1\nb: [bad]\n---\nbody\n';
+  const text = '---\na: 1\nb: {bad: 1}\n---\nbody\n';
   assert.throws(
     () => parseFrontMatter(text),
     (e: unknown) => e instanceof PrinciplesError && e.code === 'E_YAML' && e.details.line === 3 && /line 3/.test(e.message),

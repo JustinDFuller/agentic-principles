@@ -5,6 +5,9 @@ import type { YamlMap } from '../src/core/yaml.ts';
 import { FilesBackend } from '../src/backends/files.ts';
 import type { SourceRole } from '../src/backends/backend.ts';
 import type { ScopeLevel } from '../src/core/model.ts';
+import { resolvePaths, type Config, type Paths } from '../src/core/config.ts';
+import type { RecordKind } from '../src/core/ids.ts';
+import { Registry } from '../src/core/registry.ts';
 
 export const FAKE_NOW = '2026-11-29T12:00:00Z';
 export const STORE_A = 'st_AAAAAAAA';
@@ -114,4 +117,28 @@ export function cleanup(...dirs: string[]): void {
 export function makeStore(root: string, level: ScopeLevel = 'user', key = 'local', role: SourceRole = 'primary'): FilesBackend {
   FilesBackend.initialize(root, { level, key }, FAKE_NOW);
   return new FilesBackend({ root, role });
+}
+
+// A registry over one user-scope primary store, for tests of the behavior
+// logic that don't need the CLI.
+export function testRegistry(root: string): Registry {
+  const backend = makeStore(join(root, 'store'));
+  return new Registry([{ config: { name: 'user', backend: 'files', role: 'primary', scope: { level: 'user' }, path: join(root, 'store'), trusted: true }, backend }]);
+}
+
+export const pid = (n: number): string => `P-${String(n).padStart(7, '0')}`;
+
+// Writes a record and returns its id.
+export function put(registry: Registry, kind: RecordKind, entity: YamlMap): string {
+  registry.write(kind, entity, null);
+  return String(entity.id);
+}
+
+// The slice of Config the behavior modules read.
+export function testConfig(settings: YamlMap = {}): Config {
+  return { schema: 'principles/config@1', profile: 'hands-on', user: { key: 'local' }, sources: [], settings, extra: {} };
+}
+
+export function testPaths(root: string): Paths {
+  return resolvePaths({ PRINCIPLES_HOME: join(root, 'home'), PRINCIPLES_STATE_DIR: join(root, 'state'), PRINCIPLES_CACHE_DIR: join(root, 'cache') });
 }

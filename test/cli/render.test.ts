@@ -62,7 +62,8 @@ describe('render, list and settings', () => {
     assert.equal(s['ask.headless'].value, 'halt');
     assert.equal(s['maturity.thresholds.stable.sessions'].value, 3);
     assert.equal(s['inject.index_max_chars'].value, 5500);
-    assert.equal(Object.keys(s).length, 15);
+    assert.equal(s['inject.prompt_min_score'].value, 2.5);
+    assert.equal(Object.keys(s).length, 16);
   });
 
   it('settings set persists an override; bad values and keys are E_INVALID', () => {

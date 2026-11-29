@@ -313,21 +313,26 @@ export class FilesBackend implements Backend {
     return out;
   }
 
+  // Covers SOURCE.yaml and the record directories only, so ledger appends
+  // don't make the index stale.
   fingerprint(): string {
     const entries: string[] = [];
+    const addEntry = (p: string): void => {
+      const st = statSync(p);
+      entries.push(`${relative(this.root, p)}\t${st.size}\t${st.mtimeMs}`);
+    };
     const visit = (dir: string): void => {
       if (!existsSync(dir)) return;
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         if (entry.name.startsWith('.')) continue;
         const p = join(dir, entry.name);
         if (entry.isDirectory()) visit(p);
-        else if (entry.isFile()) {
-          const st = statSync(p);
-          entries.push(`${relative(this.root, p)}\t${st.size}\t${st.mtimeMs}`);
-        }
+        else if (entry.isFile()) addEntry(p);
       }
     };
-    visit(this.root);
+    const source = join(this.root, SOURCE_FILE);
+    if (existsSync(source)) addEntry(source);
+    for (const d of Object.values(DIRS)) visit(join(this.root, d));
     return sha256(entries.sort().join('\n'));
   }
 
