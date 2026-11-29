@@ -35,8 +35,8 @@ import type {
 // front matter is the identity; the filename slug is cosmetic.
 
 export const FORMAT_VERSION = 1;
-const SOURCE_FILE = 'SOURCE.yaml';
-const DIRS: Record<RecordKind, string> = {
+export const SOURCE_FILE = 'SOURCE.yaml';
+export const DIRS: Record<RecordKind, string> = {
   principle: 'principles',
   term: 'terms',
   relation: 'relations',
@@ -225,6 +225,12 @@ export class FilesBackend implements Backend {
       out.push(rec);
     }
     return out.sort((a, b) => String(a.entity.id).localeCompare(String(b.entity.id)));
+  }
+
+  // Where this backend would store the entity today; doctor compares it with
+  // the actual path to find filename drift.
+  expectedPath(kind: RecordKind, entity: YamlMap): string {
+    return this.pathFor(kind, entity);
   }
 
   private pathFor(kind: RecordKind, entity: YamlMap): string {

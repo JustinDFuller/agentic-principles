@@ -1,0 +1,27 @@
+#!/usr/bin/env node
+// Launcher: checks the Node version, then runs src/cli/main.ts. Plain JS that
+// parses as either CommonJS or ESM, so it does not depend on package "type".
+const [major = 0, minor = 0] = process.versions.node.split('.').map(Number);
+if (major < 22 || (major === 22 && minor < 18)) {
+  process.stdout.write(
+    JSON.stringify({
+      ok: false,
+      command: '',
+      data: {},
+      warnings: [],
+      errors: [{ code: 'E_USAGE', message: 'Node >= 22.18 is required', hint: `This is Node ${process.versions.node}; install Node 22.18 or newer` }],
+      next: [],
+    }) + '\n',
+  );
+  process.exit(1);
+}
+const { realpathSync } = process.getBuiltinModule('node:fs');
+const { dirname, join } = process.getBuiltinModule('node:path');
+const { pathToFileURL } = process.getBuiltinModule('node:url');
+const here = dirname(realpathSync(process.argv[1]));
+import(pathToFileURL(join(here, 'src', 'cli', 'main.ts')).href).catch((e) => {
+  process.stdout.write(
+    JSON.stringify({ ok: false, command: '', data: {}, warnings: [], errors: [{ code: 'E_INTERNAL', message: String(e && e.message ? e.message : e) }], next: [] }) + '\n',
+  );
+  process.exit(10);
+});

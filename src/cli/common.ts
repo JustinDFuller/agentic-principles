@@ -1,0 +1,142 @@
+import { readSync } from 'node:fs';
+import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
+import { loadConfig, openRegistry, resolvePaths, type Config, type Paths } from '../core/config.ts';
+import { PrinciplesError } from '../core/errors.ts';
+import { isId, normalizeId } from '../core/ids.ts';
+import type { Registry } from '../core/registry.ts';
+import { parseYaml, type YamlMap } from '../core/yaml.ts';
+
+export type FlagValues = Record<string, string | boolean | undefined>;
+
+export function parseCmd(args: string[], options: ParseArgsOptionsConfig, usage: string, positionals: { min: number; max: number } = { min: 0, max: 0 }): { values: FlagValues; positionals: string[] } {
+  let parsed;
+  try {
+    parsed = parseArgs({ args, options, allowPositionals: true, strict: true });
+  } catch (e) {
+    throw new PrinciplesError('E_USAGE', (e as Error).message, { hint: `Usage: principles ${usage}` });
+  }
+  const pos = parsed.positionals;
+  if (pos.length < positionals.min || pos.length > positionals.max) {
+    throw new PrinciplesError('E_USAGE', `expected ${positionals.min === positionals.max ? positionals.min : `${positionals.min}-${positionals.max}`} argument(s), got ${pos.length}`, {
+      hint: `Usage: principles ${usage}`,
+    });
+  }
+  return { values: parsed.values as FlagValues, positionals: pos };
+}
+
+export function str(values: FlagValues, key: string): string | undefined {
+  const v = values[key];
+  return typeof v === 'string' ? v : undefined;
+}
+
+export function flag(values: FlagValues, key: string): boolean {
+  return values[key] === true;
+}
+
+export interface Open {
+  paths: Paths;
+  config: Config;
+  registry: Registry;
+}
+
+export function openStore(): Open {
+  const paths = resolvePaths();
+  const config = loadConfig(paths);
+  return { paths, config, registry: openRegistry(config) };
+}
+
+// ---------------------------------------------------------------- stdin
+
+export function readStdin(): string {
+  if (process.stdin.isTTY) return '';
+  const chunks: Buffer[] = [];
+  const buf = Buffer.alloc(65536);
+  for (;;) {
+    let n: number;
+    try {
+      n = readSync(0, buf, 0, buf.length, null);
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === 'EAGAIN') {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+        continue;
+      }
+      if (code === 'EOF') break;
+      throw e;
+    }
+    if (n === 0) break;
+    chunks.push(Buffer.from(buf.subarray(0, n)));
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+// Content starting with "{" is JSON; anything else is the strict YAML subset.
+export function parseInput(text: string, command: string): YamlMap {
+  const trimmed = text.trim();
+  if (trimmed === '') {
+    throw new PrinciplesError('E_USAGE', 'this command reads its fields from stdin, and stdin was empty', {
+      hint: `Pass fields through a quoted heredoc:\nprinciples ${command} <<'EOF'\nstatement: ...\nEOF`,
+    });
+  }
+  if (trimmed.startsWith('{')) {
+    let v: unknown;
+    try {
+      v = JSON.parse(trimmed);
+    } catch (e) {
+      throw new PrinciplesError('E_INVALID', `stdin looks like JSON but does not parse: ${(e as Error).message}`, {
+        hint: 'Fix the JSON, or send the fields as plain "key: value" lines instead',
+      });
+    }
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) {
+      throw new PrinciplesError('E_INVALID', 'stdin JSON must be an object');
+    }
+    return v as YamlMap;
+  }
+  return parseYaml(text);
+}
+
+export function asMap(v: unknown): YamlMap | undefined {
+  return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as YamlMap) : undefined;
+}
+
+export function asList(v: unknown): unknown[] {
+  return Array.isArray(v) ? v : [];
+}
+
+// Rejects fields the command does not know, so a typo is not silently dropped.
+export function onlyKeys(input: YamlMap, allowed: readonly string[], where = 'stdin'): void {
+  for (const k of Object.keys(input)) {
+    if (!allowed.includes(k)) {
+      throw new PrinciplesError('E_INVALID', `unknown field "${k}" in ${where}`, { field: k, hint: `Allowed fields: ${allowed.join(', ')}` });
+    }
+  }
+}
+
+export function requireVersion(raw: string | undefined): number {
+  if (raw === undefined || !/^\d+$/.test(raw) || Number(raw) < 1) {
+    throw new PrinciplesError('E_USAGE', '--expected-version N is required (the version you last read)', {
+      hint: 'Run principles show <id> and pass data.version',
+    });
+  }
+  return Number(raw);
+}
+
+export function sessionFlag(raw: string | undefined): string | undefined {
+  if (raw === undefined) return undefined;
+  const id = normalizeId(raw);
+  if (id === null || !isId(id, 'session')) throw new PrinciplesError('E_USAGE', `--session must look like S-XXXXXXX, got "${raw}"`);
+  return id;
+}
+
+export function requireText(raw: string | undefined, flagName: string): string {
+  if (raw === undefined || raw.trim() === '') {
+    throw new PrinciplesError('E_USAGE', `${flagName} "<text>" is required`);
+  }
+  return raw.trim();
+}
+
+export function summaryOf(entity: YamlMap): string {
+  for (const k of ['statement', 'term', 'situation']) if (typeof entity[k] === 'string') return entity[k] as string;
+  if (typeof entity.type === 'string') return `${String(asMap(entity.from)?.id)} ${entity.type} ${String(asMap(entity.to)?.id)}`;
+  return '';
+}

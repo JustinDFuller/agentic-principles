@@ -1,0 +1,134 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { DIRS, FilesBackend, SOURCE_FILE } from '../../backends/files.ts';
+import { sourceConfigs, type Config } from '../../core/config.ts';
+import { PrinciplesError } from '../../core/errors.ts';
+import { recordKindOfId, type RecordKind } from '../../core/ids.ts';
+import { unknownTopLevelKeys, validate } from '../../core/model.ts';
+import { parseFrontMatter, parseYaml } from '../../core/yaml.ts';
+import { flag, openStore, parseCmd } from '../common.ts';
+import type { CommandResult } from '../envelope.ts';
+
+export interface Issue {
+  severity: 'error' | 'warning';
+  code: string;
+  source: string;
+  locator: string;
+  message: string;
+  fixable: boolean;
+  line?: number;
+}
+
+export interface Fixed {
+  code: string;
+  source: string;
+  locator: string;
+  action: string;
+}
+
+const TMP_RE = /\.tmp-\d+(?:-\d+)?$/;
+const KIND_OF_DIR = new Map<string, RecordKind>(Object.entries(DIRS).map(([k, d]) => [d, k as RecordKind]));
+
+function walkAll(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue;
+    const p = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkAll(p));
+    else if (entry.isFile()) out.push(p);
+  }
+  return out.sort();
+}
+
+// Examines one files source. With `fix`, repairs only what is safe to repair.
+export function scanSource(name: string, root: string, fix: boolean): { issues: Issue[]; fixed: Fixed[] } {
+  const issues: Issue[] = [];
+  const fixed: Fixed[] = [];
+  const backend = new FilesBackend({ root });
+
+  if (!existsSync(root)) {
+    issues.push({ severity: 'error', code: 'MISSING_STORE', source: name, locator: root, message: `store directory ${root} does not exist`, fixable: false });
+    return { issues, fixed };
+  }
+  const sourceFile = join(root, SOURCE_FILE);
+  if (!existsSync(sourceFile)) {
+    issues.push({ severity: 'error', code: 'MISSING_SOURCE', source: name, locator: SOURCE_FILE, message: `${SOURCE_FILE} is missing; the store cannot be identified`, fixable: false });
+  } else {
+    try {
+      parseYaml(readFileSync(sourceFile, 'utf8'));
+    } catch (e) {
+      if (!(e instanceof PrinciplesError)) throw e;
+      const line = typeof e.details.line === 'number' ? (e.details.line as number) : undefined;
+      issues.push({ severity: 'error', code: e.code, source: name, locator: SOURCE_FILE, message: e.message, fixable: false, ...(line === undefined ? {} : { line }) });
+    }
+  }
+
+  for (const file of walkAll(root)) {
+    const locator = relative(root, file);
+    if (TMP_RE.test(file)) {
+      issues.push({ severity: 'warning', code: 'TEMP_FILE', source: name, locator, message: 'leftover temporary file from an interrupted write', fixable: true });
+      if (fix) {
+        unlinkSync(file);
+        fixed.push({ code: 'TEMP_FILE', source: name, locator, action: 'removed' });
+      }
+      continue;
+    }
+    const kind = KIND_OF_DIR.get(locator.split('/')[0]!);
+    if (kind === undefined || !file.endsWith('.md')) continue;
+
+    let data;
+    try {
+      data = parseFrontMatter(readFileSync(file, 'utf8')).data;
+    } catch (e) {
+      if (!(e instanceof PrinciplesError)) throw e;
+      const line = typeof e.details.line === 'number' ? (e.details.line as number) : undefined;
+      issues.push({ severity: 'error', code: e.code, source: name, locator, message: e.message, fixable: false, ...(line === undefined ? {} : { line }) });
+      continue;
+    }
+    for (const i of validate(kind, data)) {
+      issues.push({ severity: 'error', code: 'E_INVALID', source: name, locator, message: `${i.field ?? ''} ${i.message}`.trim(), fixable: false });
+    }
+    for (const k of unknownTopLevelKeys(kind, data)) {
+      issues.push({ severity: 'warning', code: 'UNKNOWN_KEY', source: name, locator, message: `unknown top-level key "${k}" (kept when the record is rewritten)`, fixable: false });
+    }
+    if (typeof data.id === 'string' && recordKindOfId(data.id) === kind) {
+      const expected = backend.expectedPath(kind, data);
+      if (resolve(expected) !== resolve(file)) {
+        const free = !existsSync(expected);
+        const target = relative(root, expected);
+        issues.push({ severity: 'warning', code: 'FILENAME_DRIFT', source: name, locator, message: `file is at ${locator}; this backend would store it at ${target}`, fixable: free });
+        if (fix && free) {
+          mkdirSync(dirname(expected), { recursive: true });
+          renameSync(file, expected);
+          fixed.push({ code: 'FILENAME_DRIFT', source: name, locator, action: `renamed to ${target}` });
+        }
+      }
+    }
+  }
+  return { issues, fixed };
+}
+
+export function scanAll(config: Config, fix: boolean): { issues: Issue[]; fixed: Fixed[] } {
+  const issues: Issue[] = [];
+  const fixed: Fixed[] = [];
+  for (const s of sourceConfigs(config)) {
+    const r = scanSource(s.name, s.path, fix);
+    issues.push(...r.issues);
+    fixed.push(...r.fixed);
+  }
+  return { issues, fixed };
+}
+
+export function doctor(args: string[]): CommandResult {
+  const { values } = parseCmd(args, { fix: { type: 'boolean' } }, 'doctor [--fix]');
+  const { config } = openStore();
+  const { issues, fixed } = scanAll(config, flag(values, 'fix'));
+  const fixedKeys = new Set(fixed.map((f) => `${f.source}\t${f.locator}\t${f.code}`));
+  const remaining = issues.filter((i) => !fixedKeys.has(`${i.source}\t${i.locator}\t${i.code}`));
+  const healthy = remaining.every((i) => i.severity !== 'error');
+  const next: string[] = [];
+  if (!flag(values, 'fix') && issues.some((i) => i.fixable)) next.push('Run principles doctor --fix to repair the fixable issues');
+  if (remaining.some((i) => i.severity === 'error')) next.push('Tell the user which files are broken (data.issues[].locator); do not edit store files yourself');
+  return { data: { healthy, issues, fixed }, next };
+}

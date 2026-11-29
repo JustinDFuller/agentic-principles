@@ -7,6 +7,7 @@ export type ErrorCode =
   | 'E_YAML'
   | 'E_NOT_FOUND'
   | 'E_ID_EXISTS'
+  | 'E_ALREADY_EXISTS'
   | 'E_VERSION_CONFLICT'
   | 'E_READ_ONLY'
   | 'E_SCOPE_MISMATCH'

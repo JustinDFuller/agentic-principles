@@ -175,6 +175,13 @@ function sourceLine(prov: YamlMap, createdAt: string): string {
     mined: 'found in your existing work',
     imported: 'imported',
   };
+  // Mined principles cite the artifact they came from; quotes are only ever
+  // the user's own words, so a mined record never says "your words".
+  if (origin === 'mined') {
+    const evidence = list(prov.evidence).map(map)[0];
+    const where = evidence !== undefined && str(evidence.source) !== '' ? `: ${str(evidence.source)}${str(evidence.locator) !== '' ? ` (${str(evidence.locator)})` : ''}` : '';
+    return `${describe.mined}${where}`;
+  }
   if (first !== undefined && str(first.text) !== '') {
     return `your words, ${dateOf(str(first.at))}: "${truncate(str(first.text), 120)}"`;
   }
@@ -209,7 +216,8 @@ export function renderRelationLine(r: YamlMap): string {
     ...(str(when.note) !== '' ? [str(when.note)] : []),
   ];
   const condition = cond.length > 0 ? ` when ${cond.join(', ')}` : '';
-  return `${str(r.id)}: ${from} ${type} ${to}${condition} — ${gloss(GLOSS.relation, type)}`;
+  const label = str(r.id) !== '' ? str(r.id) : 'New relation';
+  return `${label}: ${from} ${type} ${to}${condition} — ${gloss(GLOSS.relation, type)}`;
 }
 
 // One line per principle for the session-start index; budgeted by the caller.
@@ -217,6 +225,43 @@ export function renderIndexLine(p: YamlMap): string {
   const tags = list(map(p.applies_when).tags).map((t) => `#${String(t)}`).join(' ');
   const kind = p.kind === 'meta' ? 'meta/' : '';
   return `${str(p.id)} ${kind}${str(p.strength)}/${str(p.maturity)}${tags !== '' ? ` ${tags}` : ''} ${str(p.statement)}`;
+}
+
+export function renderCaseSummary(c: YamlMap, opts: { draftToken?: string } = {}): string {
+  const id = str(c.id);
+  const title = id !== '' ? `Case ${id}` : `New case${opts.draftToken ? ` (draft ${opts.draftToken})` : ''}`;
+  const lines = [`${title} — ${str(c.outcome)}`, field('Situation', str(c.situation)), field('Decision', str(c.decision))];
+  const principles = list(c.principles).map(map).map((p) => `${str(p.id)} (${str(p.role)})`);
+  if (principles.length > 0) lines.push(field('Principles', principles.join('; ')));
+  const resolution = map(c.resolution);
+  if (str(resolution.method) !== '') {
+    const via = str(resolution.via) !== '' ? ` via ${str(resolution.via)}` : '';
+    const note = str(resolution.note) !== '' ? `: ${str(resolution.note)}` : '';
+    lines.push(field('Resolved', `${str(resolution.method)}${via}${note}`));
+  }
+  if (str(c.feedback_quote) !== '') lines.push(field('Feedback', `"${truncate(str(c.feedback_quote), 160)}"`));
+  const produced = list(c.produced).filter((x): x is string => typeof x === 'string');
+  if (produced.length > 0) lines.push(field('Produced', produced.join('; ')));
+  const tags = list(map(c.context).tags).map((t) => `#${String(t)}`);
+  if (tags.length > 0) lines.push(field('Tags', tags.join(' ')));
+  return lines.join('\n');
+}
+
+// ---------------------------------------------------------------- messages
+
+export const MESSAGES = {
+  retired: (id: string, reason: string) => `Retired ${id}: ${reason}`,
+  merged: (id: string, into: string) => `Merged ${id} into ${into}`,
+  indexHeader: (count: number) => `Principles index (${count}):`,
+  indexMore: (n: number) => `… ${n} more; run: principles search "<words>"`,
+} as const;
+
+// One sentence describing what a revision changed; used in the history entry
+// and in the "Updated …" message.
+export function describeChange(change: 'semantic' | 'editorial' | 'firming', fields: string[], reason?: string): string {
+  if (change === 'editorial') return reason ?? `wording only: ${fields.join(', ')}`;
+  if (change === 'firming') return `firmer version approved: ${fields.join(', ')}`;
+  return `meaning changed: ${fields.join(', ')}`;
 }
 
 // ---------------------------------------------------------------- legend
