@@ -67,7 +67,7 @@ You approved both terms, and they ship as seed Terms (T3, T4):
 
 ## 2. Requirements for v1, each citing the principle that steered it
 
-The principles (P-A … P-G) are listed in Appendix A.
+The principles (P-A … P-H) are listed in Appendix A.
 
 | # | Requirement | Steered by |
 |---|---|---|
@@ -85,6 +85,7 @@ The principles (P-A … P-G) are listed in Appendix A.
 | R12 | Cards label every field in plain words. There's an onboarding walkthrough, and `/principles:legend` shows the legend again in the same format. | *Open: ask "why?" at onboarding* |
 | R13 | A candidate mined from existing work shows verbatim evidence, the boundary, term definitions, and a "does this generalize?" check. | P-E, P-A |
 | R14 | The agent tells principles from requirements (§1) and sends requirements to plans and specs. | T3, T4 |
+| R15 | Building this project: Opus plans, specifies and reviews each step; Sonnet subagents implement from those specs; Haiku takes small, mechanical tasks. | P-H |
 
 ---
 
@@ -488,6 +489,7 @@ Principle P-7K3M9XQ — workshop (new, still being shaped)
 | P-E | Match the firmness of language to the strength of the evidence. | Firm language before something is tested overstates confidence, and it gets treated as unbreakable before its boundaries are known. | Firm terms |
 | P-F | Recommend only with a cited basis. | An unbacked recommendation imports the advisor's notion of "good" and anchors the answer. | Recommending |
 | P-G | Plugin tools avoid third-party runtime dependencies; dev-only tools are fine. | *Not yet stated. Ask at onboarding.* | Runtime, dev deps |
+| P-H | Prefer Opus for planning, design and review, Sonnet for carrying out the planned work, and Haiku for small, clearly defined tasks. | The most capable model costs more and runs slower than well-specified work needs, each model does best on the work it suits, and handing work to a smaller model forces the plan to be explicit enough to follow. | Stated by you mid-build, 2026-11-29. Also recorded in `~/.claude/CLAUDE.md` until the store exists. |
 
 **Terms** (all approved):
 

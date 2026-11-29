@@ -1,0 +1,256 @@
+import type { YamlMap } from './yaml.ts';
+
+// Every user-facing line about principles is rendered here, so every model
+// says the same thing in the same words (R12). The agent pastes these strings
+// verbatim. The marker regexes below are also what the Stop hook and the eval
+// graders parse, so wording and parsing can't drift apart.
+
+export const GLOSS = {
+  strength: {
+    must: 'never deviate without asking you',
+    should: 'deviate only with a stated reason',
+    prefer: 'a tie-breaker when nothing else decides',
+  },
+  maturity: {
+    workshop: 'new, still being shaped',
+    tested: 'confirmed in a few uses',
+    stable: 'settled; applied without review',
+  },
+  scope: {
+    org: 'applies across your organization',
+    user: 'applies in all your projects',
+    project: "this repository's shared beliefs",
+    project_local: 'this repository, only for you',
+  },
+  kind: {
+    principle: 'a belief about how things should generally be done',
+    meta: 'a rule about how principles are handled',
+  },
+  status: {
+    active: 'in use',
+    retired: 'no longer applied; kept for history',
+    superseded: 'replaced by a newer principle with a different meaning',
+    merged: 'folded into another principle; references forward to it',
+    moved: 'moved to another scope; the id is unchanged',
+  },
+  relation: {
+    precedes: 'wins over the other when both apply',
+    refines: 'a more specific version of the other',
+    tension: 'you decide between these case by case',
+  },
+} as const;
+
+export const MARKERS = {
+  citation: (id: string) => `[${id}]`,
+  applying: (id: string, statement: string) => `Applying ${id}: "${statement}"`,
+  principleCheck: 'Principle check:',
+  recorded: (id: string, statement: string) => `Recorded ${id}: "${statement}"`,
+  updated: (id: string, change: 'semantic' | 'editorial', summary: string) => `Updated ${id} (${change}): ${summary}`,
+  conflict: (a: string, b: string) => `Conflict: ${a} vs ${b}`,
+  resolved: (winner: string, loser: string, via: string) => `Resolved: ${winner} over ${loser} (via ${via})`,
+  checkpoint: 'Principle checkpoint',
+} as const;
+
+const ID = '[PTRC]-[0-9A-HJKMNP-TV-Z]{7}';
+export const MARKER_PATTERNS = {
+  citation: new RegExp(`\\[(P-[0-9A-HJKMNP-TV-Z]{7})\\]`, 'g'),
+  applying: new RegExp(`Applying (P-[0-9A-HJKMNP-TV-Z]{7}):`, 'g'),
+  principleCheck: /Principle check:/,
+  recorded: new RegExp(`Recorded (${ID}):`, 'g'),
+  conflict: new RegExp(`Conflict: (P-[0-9A-HJKMNP-TV-Z]{7}) vs (P-[0-9A-HJKMNP-TV-Z]{7})`, 'g'),
+  resolved: new RegExp(`Resolved: (P-[0-9A-HJKMNP-TV-Z]{7}) over (P-[0-9A-HJKMNP-TV-Z]{7})`, 'g'),
+  checkpoint: /Principle checkpoint/,
+} as const;
+
+// Ids of principles the assistant cited in a message, in first-seen order.
+export function citedPrincipleIds(message: string): string[] {
+  const seen: string[] = [];
+  const any = /\[(P-[0-9A-HJKMNP-TV-Z]{7})\]|Applying (P-[0-9A-HJKMNP-TV-Z]{7}):/g;
+  for (const m of message.matchAll(any)) {
+    const id = m[1] ?? m[2]!;
+    if (!seen.includes(id)) seen.push(id);
+  }
+  return seen;
+}
+
+// ---------------------------------------------------------------- layout
+
+const WIDTH = 72;
+const LABEL_WIDTH = 11; // "Strength:  "
+
+export function wrap(text: string, width: number, indent: string): string[] {
+  const words = text.replace(/\s+/g, ' ').trim().split(' ');
+  const lines: string[] = [];
+  let line = '';
+  for (const w of words) {
+    if (line === '') line = w;
+    else if (line.length + 1 + w.length <= width) line += ` ${w}`;
+    else {
+      lines.push(line);
+      line = w;
+    }
+  }
+  if (line !== '') lines.push(line);
+  return lines.map((l, i) => (i === 0 ? l : `${indent}${l}`));
+}
+
+function field(label: string, value: string): string {
+  const head = `  ${`${label}:`.padEnd(LABEL_WIDTH)}`;
+  return head + wrap(value, WIDTH - head.length, ' '.repeat(head.length)).join('\n');
+}
+
+function quoted(statement: string): string {
+  const head = '  ';
+  return head + wrap(`"${statement}"`, WIDTH - head.length - 1, `${head} `).join('\n');
+}
+
+function str(v: unknown): string {
+  return typeof v === 'string' ? v : '';
+}
+
+function map(v: unknown): YamlMap {
+  return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as YamlMap) : {};
+}
+
+function list(v: unknown): unknown[] {
+  return Array.isArray(v) ? v : [];
+}
+
+function gloss<T extends Record<string, string>>(table: T, key: unknown): string {
+  return typeof key === 'string' && key in table ? table[key as keyof T]! : '';
+}
+
+function dateOf(ts: string): string {
+  return ts.slice(0, 10);
+}
+
+// ---------------------------------------------------------------- cards
+
+export interface CardOptions {
+  // Header label when the record has no id yet, e.g. "D-8KQ2".
+  draftToken?: string;
+  // Term records by id, so the card can name the terms it links.
+  terms?: Map<string, YamlMap>;
+}
+
+export function renderPrincipleCard(p: YamlMap, opts: CardOptions = {}): string {
+  const id = str(p.id);
+  const maturity = str(p.maturity) || 'workshop';
+  const what = p.kind === 'meta' ? 'Meta-principle' : 'Principle';
+  const title = id !== '' ? `${what} ${id}` : `New ${what.toLowerCase()}${opts.draftToken ? ` (draft ${opts.draftToken})` : ''}`;
+  const lines = [`${title} — ${maturity} (${gloss(GLOSS.maturity, maturity)})`];
+  if (p.status !== undefined && p.status !== 'active') {
+    lines.push(field('Status', `${str(p.status)} — ${gloss(GLOSS.status, p.status)}`));
+  }
+  lines.push(quoted(str(p.statement)));
+  lines.push(field('Why', str(p.rationale)));
+  lines.push(field('Strength', `${str(p.strength)} — ${gloss(GLOSS.strength, p.strength)}`));
+  const scope = map(p.scope);
+  lines.push(field('Scope', `${str(scope.level)} — ${gloss(GLOSS.scope, scope.level)}`));
+  lines.push(field('Kind', p.kind === 'meta' ? `meta-principle (${GLOSS.kind.meta})` : 'principle'));
+  const termIds = list(p.terms).filter((t): t is string => typeof t === 'string');
+  if (termIds.length > 0) {
+    const names = termIds.map((t) => {
+      const term = opts.terms?.get(t);
+      return term !== undefined ? `${str(term.term)} (${t})` : t;
+    });
+    lines.push(field('Terms', names.join('; ')));
+  }
+  const applies = map(p.applies_when);
+  if (str(applies.summary) !== '') lines.push(field('Applies', str(applies.summary)));
+  const exceptions = list(p.exceptions).filter((e): e is string => typeof e === 'string');
+  if (exceptions.length > 0) lines.push(field('Except', exceptions.join('; ')));
+  lines.push(field('Source', sourceLine(map(p.provenance), str(p.created_at))));
+  return lines.join('\n');
+}
+
+function sourceLine(prov: YamlMap, createdAt: string): string {
+  const quotes = list(prov.quotes).map(map);
+  const first = quotes[0];
+  const origin = str(prov.origin);
+  const describe: Record<string, string> = {
+    user_stated: 'stated by you',
+    elicited: 'worked out with you',
+    inferred_from_correction: 'from your correction',
+    mined: 'found in your existing work',
+    imported: 'imported',
+  };
+  if (first !== undefined && str(first.text) !== '') {
+    return `your words, ${dateOf(str(first.at))}: "${truncate(str(first.text), 120)}"`;
+  }
+  const when = createdAt !== '' ? `, ${dateOf(createdAt)}` : '';
+  return `${describe[origin] ?? origin}${when}`;
+}
+
+function truncate(s: string, n: number): string {
+  return s.length <= n ? s : `${s.slice(0, n - 1)}…`;
+}
+
+export function renderTermCard(t: YamlMap, opts: { draftToken?: string } = {}): string {
+  const id = str(t.id);
+  const title = id !== '' ? `Term ${id}` : `New term${opts.draftToken ? ` (draft ${opts.draftToken})` : ''}`;
+  const lines = [`${title} — "${str(t.term)}"`, field('Means', str(t.definition))];
+  const includes = list(t.includes).filter((x): x is string => typeof x === 'string');
+  const excludes = list(t.excludes).filter((x): x is string => typeof x === 'string');
+  const examples = list(t.examples).filter((x): x is string => typeof x === 'string');
+  if (includes.length > 0) lines.push(field('Includes', includes.join('; ')));
+  if (excludes.length > 0) lines.push(field('Excludes', excludes.join('; ')));
+  if (examples.length > 0) lines.push(field('Examples', examples.join('; ')));
+  return lines.join('\n');
+}
+
+export function renderRelationLine(r: YamlMap): string {
+  const from = str(map(r.from).id);
+  const to = str(map(r.to).id);
+  const type = str(r.type);
+  const when = map(r.when);
+  const cond = [
+    ...list(when.tags_any).map((t) => `#${String(t)}`),
+    ...(str(when.note) !== '' ? [str(when.note)] : []),
+  ];
+  const condition = cond.length > 0 ? ` when ${cond.join(', ')}` : '';
+  return `${str(r.id)}: ${from} ${type} ${to}${condition} — ${gloss(GLOSS.relation, type)}`;
+}
+
+// One line per principle for the session-start index; budgeted by the caller.
+export function renderIndexLine(p: YamlMap): string {
+  const tags = list(map(p.applies_when).tags).map((t) => `#${String(t)}`).join(' ');
+  const kind = p.kind === 'meta' ? 'meta/' : '';
+  return `${str(p.id)} ${kind}${str(p.strength)}/${str(p.maturity)}${tags !== '' ? ` ${tags}` : ''} ${str(p.statement)}`;
+}
+
+// ---------------------------------------------------------------- legend
+
+export function renderLegend(): string {
+  const section = (title: string, table: Record<string, string>): string =>
+    [`${title}`, ...Object.entries(table).map(([k, v]) => `  ${k.padEnd(14)} ${v}`)].join('\n');
+  return [
+    'How to read a principle card',
+    '',
+    '  The quoted sentence is the principle itself, in the exact words you approved.',
+    '  "Why" is the belief behind it; it guides new situations the wording never anticipated.',
+    '',
+    section('Maturity — how settled it is', GLOSS.maturity),
+    '',
+    section('Strength — how firmly it applies', GLOSS.strength),
+    '',
+    section('Scope — where it applies', GLOSS.scope),
+    '',
+    section('Kind', GLOSS.kind),
+    '',
+    section('Status', GLOSS.status),
+    '',
+    section('Relations between principles', GLOSS.relation),
+    '',
+    'Markers you will see in replies',
+    ...([
+      [MARKERS.citation('P-…'), 'a principle was applied (tested or stable)'],
+      ['Applying P-…:', 'a workshop principle was applied; tell me if it was wrong'],
+      [MARKERS.principleCheck, "I'm asking you to approve, adjust, or reject a principle"],
+      ['Recorded P-…:', 'a principle you approved was saved'],
+      ['Conflict:', 'two principles disagree and nothing recorded decides'],
+      ['Resolved:', 'a recorded relation or meta-principle decided a conflict'],
+      [MARKERS.checkpoint, 'what I logged this turn, for you to confirm'],
+    ] as const).map(([m, d]) => `  ${m.padEnd(22)} ${d}`),
+  ].join('\n');
+}

@@ -1,0 +1,18 @@
+{
+  "name": "agentic-principles",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A principle-first agent: elicit, store, and apply the user's principles",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2"
+  }
+}
