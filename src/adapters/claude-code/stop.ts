@@ -1,0 +1,33 @@
+import { openDrafts } from '../../core/drafts.ts';
+import { readJournal, recordApplied } from '../../core/journal.ts';
+import { renderStopCheckpointReason, renderStopConflictReason, renderStopDraftReason } from '../../core/protocol-card.ts';
+import { ensureSession } from '../../core/sessions.ts';
+import { MARKERS, citedPrincipleIds } from '../../core/vocabulary.ts';
+import { cliPath, hookJson, isInitialized, openStoreFor, type HookCtx } from './common.ts';
+
+export function stop({ input, paths, tag }: HookCtx): string | undefined {
+  if (!isInitialized(paths)) return undefined;
+  const message = typeof input.last_assistant_message === 'string' ? input.last_assistant_message : '';
+  const { config, registry } = openStoreFor(paths);
+  const cited = citedPrincipleIds(message);
+  if (cited.length > 0) recordApplied(registry, config, paths, tag, cited);
+  if (input.stop_hook_active === true) return undefined; // block at most once
+  const session = ensureSession(paths, tag);
+  const since = session.turn_started_at;
+  const block = (reason: string): string => hookJson({ decision: 'block', reason });
+
+  const undisplayed = openDrafts(paths).filter((d) => d.session === tag && d.created_at >= since && !message.includes(d.token));
+  if (undisplayed.length > 0) return block(renderStopDraftReason(undisplayed.map((d) => d.token), cliPath()));
+
+  const conflict = (session.conflicts ?? []).find(
+    (c) => c.at >= since && !message.includes(MARKERS.conflict(c.a, c.b)) && !message.includes(MARKERS.conflict(c.b, c.a)),
+  );
+  if (conflict !== undefined) return block(renderStopConflictReason(conflict.a, conflict.b));
+
+  const due = readJournal(paths, tag).filter((e) => e.review === 'needed' && e.status === 'unreviewed' && e.at >= since);
+  const shown = session.last_checkpoint_shown_at;
+  if (due.length > 0 && !message.includes(MARKERS.checkpoint) && (shown === undefined || shown < since)) {
+    return block(renderStopCheckpointReason([...new Set(due.map((e) => e.id))], cliPath(), tag));
+  }
+  return undefined;
+}

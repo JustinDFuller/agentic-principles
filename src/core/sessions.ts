@@ -9,6 +9,13 @@ import type { Paths } from './config.ts';
 
 export type SessionSource = 'startup' | 'resume' | 'clear' | 'compact';
 
+export interface ConflictEntry {
+  a: string;
+  b: string;
+  turn: number;
+  at: string;
+}
+
 export interface Session {
   session: string;
   started_at: string;
@@ -16,6 +23,8 @@ export interface Session {
   turn: number;
   injected: string[];
   last_checkpoint_shown_at?: string;
+  conflicts?: ConflictEntry[];
+  attended?: boolean;
 }
 
 function pathOf(paths: Paths, tag: string): string {
@@ -44,11 +53,20 @@ function fresh(tag: string): Session {
 
 // Creates the session, or after a compaction forgets what was injected (the
 // model no longer has it in context). Any other source leaves it as it is.
-export function startSession(paths: Paths, tag: string, source: SessionSource): Session {
+export function startSession(paths: Paths, tag: string, source: SessionSource, attended?: boolean): Session {
   const existing = loadSession(paths, tag);
-  if (existing === null) return save(paths, fresh(tag));
-  if (source === 'compact') return save(paths, { ...existing, injected: [] });
+  if (existing === null) return save(paths, { ...fresh(tag), ...(attended !== undefined ? { attended } : {}) });
+  if (source === 'compact') return save(paths, { ...existing, injected: [], ...(attended !== undefined ? { attended } : {}) });
   return existing;
+}
+
+// Claude Code sets CLAUDE_CODE_SESSION_ATTENDED=0 for unattended runs (claude -p, SDK) and
+// CLAUDE_CODE_ENTRYPOINT=sdk-cli for print/SDK mode. Explicit ATTENDED wins; otherwise
+// sdk-cli counts as unattended; anything else counts as attended.
+export function attendedFromEnv(env: NodeJS.ProcessEnv): boolean {
+  if (env.CLAUDE_CODE_SESSION_ATTENDED === '0') return false;
+  if (env.CLAUDE_CODE_SESSION_ATTENDED === '1') return true;
+  return env.CLAUDE_CODE_ENTRYPOINT !== 'sdk-cli';
 }
 
 // A hook may fire before SessionStart did (or its file was cleaned up), so
@@ -72,4 +90,21 @@ export function markInjected(paths: Paths, tag: string, ids: string[]): Session 
 export function markCheckpointShown(paths: Paths, tag: string): Session {
   const s = ensureSession(paths, tag);
   return save(paths, { ...s, last_checkpoint_shown_at: now() });
+}
+
+const samePair = (c: Pick<ConflictEntry, 'a' | 'b'>, a: string, b: string): boolean => (c.a === a && c.b === b) || (c.a === b && c.b === a);
+
+// Remembers a conflict the user has not settled yet, so the Stop hook can
+// check the reply shows its Conflict line. Recording the same pair again
+// refreshes it for the current turn.
+export function recordConflict(paths: Paths, tag: string, a: string, b: string): Session {
+  const s = ensureSession(paths, tag);
+  const rest = (s.conflicts ?? []).filter((c) => !samePair(c, a, b));
+  return save(paths, { ...s, conflicts: [...rest, { a, b, turn: s.turn, at: now() }] });
+}
+
+export function clearConflict(paths: Paths, tag: string, a: string, b: string): void {
+  const s = loadSession(paths, tag);
+  if (s === null || s.conflicts === undefined || !s.conflicts.some((c) => samePair(c, a, b))) return;
+  save(paths, { ...s, conflicts: s.conflicts.filter((c) => !samePair(c, a, b)) });
 }

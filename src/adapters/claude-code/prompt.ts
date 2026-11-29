@@ -1,0 +1,24 @@
+import { renderPromptHeader } from '../../core/protocol-card.ts';
+import { attendedFromEnv, beginTurn, loadSession, startSession } from '../../core/sessions.ts';
+import { getSetting } from '../../core/settings.ts';
+import { selectRelevant } from '../../cli/commands/retrieve.ts';
+import { hookJson, isInitialized, openStoreFor, type HookCtx } from './common.ts';
+
+export function prompt({ input, paths, tag }: HookCtx): string | undefined {
+  if (!isInitialized(paths)) return undefined;
+  if (loadSession(paths, tag) === null) startSession(paths, tag, 'startup', attendedFromEnv(process.env));
+  beginTurn(paths, tag);
+  const text = typeof input.prompt === 'string' ? input.prompt : '';
+  if (text.trim().startsWith('/')) return undefined;
+
+  const store = openStoreFor(paths);
+  const header = renderPromptHeader();
+  const topK = Number(getSetting(store.config, 'inject.prompt_top_k'));
+  const budget = Number(getSetting(store.config, 'inject.prompt_max_chars')) - header.length - 1;
+  const r = selectRelevant(store, tag, text, topK, budget);
+  if (r.text === '' && r.cue === undefined) return undefined;
+  let context = '';
+  if (r.text !== '') context = `${header}\n${r.text}`;
+  if (r.cue !== undefined) context = context === '' ? r.cue : `${context}\n${r.cue}`;
+  return hookJson({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context } });
+}

@@ -4,7 +4,7 @@ import { detectCue, searchPrinciples, searchTerms } from '../../core/retrieve.ts
 import { getSetting } from '../../core/settings.ts';
 import { renderIndexLine, renderPrincipleCard, renderTermCard, renderTermIndexLine } from '../../core/vocabulary.ts';
 import type { YamlMap } from '../../core/yaml.ts';
-import { asList, intFlag, openStore, parseCmd, readStdin, requireSession, str } from '../common.ts';
+import { asList, intFlag, openStore, parseCmd, readStdin, requireSession, str, type Open } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { termMap } from '../records.ts';
 
@@ -26,13 +26,17 @@ export function search(args: string[]): CommandResult {
   return { data: { results, text } };
 }
 
-export function relevant(args: string[]): CommandResult {
-  const { values } = parseCmd(args, { session: { type: 'string' }, 'top-k': { type: 'string' }, budget: { type: 'string' } }, 'relevant --session S-… [--top-k K] [--budget N]');
-  const tag = requireSession(str(values, 'session'));
-  const { paths, config, registry } = openStore();
-  const prompt = readStdin();
-  const topK = intFlag(str(values, 'top-k'), '--top-k') ?? Number(getSetting(config, 'inject.prompt_top_k'));
-  const budget = intFlag(str(values, 'budget'), '--budget') ?? Number(getSetting(config, 'inject.prompt_max_chars'));
+export interface RelevantResult {
+  text: string;
+  injected: string[];
+  cue?: string;
+}
+
+// Picks the top-k principles for a prompt that were not injected yet this
+// session, as full cards with their terms, and marks them injected. Shared by
+// the `relevant` command and the prompt hook.
+export function selectRelevant(open: Open, tag: string, prompt: string, topK: number, budget: number): RelevantResult {
+  const { paths, config, registry } = open;
   const minScore = Number(getSetting(config, 'inject.prompt_min_score'));
   const session = ensureSession(paths, tag);
 
@@ -59,5 +63,15 @@ export function relevant(args: string[]): CommandResult {
   }
   if (injected.length > 0) markInjected(paths, tag, injected);
   const cue = detectCue(prompt);
-  return { data: { text: blocks.join('\n\n'), injected, ...(cue !== undefined ? { cue } : {}) } };
+  return { text: blocks.join('\n\n'), injected, ...(cue !== undefined ? { cue } : {}) };
+}
+
+export function relevant(args: string[]): CommandResult {
+  const { values } = parseCmd(args, { session: { type: 'string' }, 'top-k': { type: 'string' }, budget: { type: 'string' } }, 'relevant --session S-… [--top-k K] [--budget N]');
+  const tag = requireSession(str(values, 'session'));
+  const open = openStore();
+  const prompt = readStdin();
+  const topK = intFlag(str(values, 'top-k'), '--top-k') ?? Number(getSetting(open.config, 'inject.prompt_top_k'));
+  const budget = intFlag(str(values, 'budget'), '--budget') ?? Number(getSetting(open.config, 'inject.prompt_max_chars'));
+  return { data: { ...selectRelevant(open, tag, prompt, topK, budget) } };
 }

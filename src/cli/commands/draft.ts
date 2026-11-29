@@ -1,6 +1,8 @@
 import { now } from '../../core/clock.ts';
 import { discardDraft, listDrafts, loadDraft, markCommitted, isExpired, recentlyCommitted, type Draft } from '../../core/drafts.ts';
 import { PrinciplesError } from '../../core/errors.ts';
+import type { Paths } from '../../core/config.ts';
+import { clearConflict, loadSession } from '../../core/sessions.ts';
 import { MARKERS, MESSAGES } from '../../core/vocabulary.ts';
 import type { YamlMap, YamlValue } from '../../core/yaml.ts';
 import { asList, asMap, flag, openStore, parseCmd, str, summaryOf } from '../common.ts';
@@ -57,6 +59,14 @@ function createdText(kind: Draft['kind'], entity: YamlMap): string {
   if (kind === 'term') return String(entity.term);
   if (kind === 'case') return String(entity.situation);
   return `${String(asMap(entity.from)?.id)} ${String(entity.type)} ${String(asMap(entity.to)?.id)}`;
+}
+
+// A committed case that names both principles of a pending conflict settles it.
+function clearSettledConflicts(paths: Paths, session: string, entity: YamlMap): void {
+  const s = loadSession(paths, session);
+  if (s === null || s.conflicts === undefined) return;
+  const ids = asList(entity.principles).map((p) => String(asMap(p)?.id));
+  for (const c of s.conflicts) if (ids.includes(c.a) && ids.includes(c.b)) clearConflict(paths, session, c.a, c.b);
 }
 
 export function commit(args: string[]): CommandResult {
@@ -116,6 +126,7 @@ export function commit(args: string[]): CommandResult {
     else message = MARKERS.updated(id, change.type === 'editorial' ? 'editorial' : 'semantic', String(change.summary));
   }
   markCommitted(paths, draft, { id, version: result.version, at, message });
+  if (draft.kind === 'case' && draft.session !== undefined) clearSettledConflicts(paths, draft.session, entity);
   return {
     data: { id, version: result.version, kind: draft.kind, op: draft.op, message },
     warnings,

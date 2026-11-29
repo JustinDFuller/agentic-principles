@@ -1,8 +1,9 @@
-import type { Config } from './config.ts';
+import type { Config, Paths } from './config.ts';
 import { PrinciplesError } from './errors.ts';
 import type { Registry } from './registry.ts';
 import { resolveConflict, type ResolveResult } from './resolve.ts';
 import { searchPrinciples } from './retrieve.ts';
+import { loadSession } from './sessions.ts';
 import { getSetting } from './settings.ts';
 import { jaccard, tokens } from './similar.ts';
 import { GATE_NEXT, MARKERS } from './vocabulary.ts';
@@ -43,6 +44,7 @@ export interface GateOutput {
     target_version?: number;
     ask_now?: boolean;
     halt?: boolean;
+    unattended?: boolean;
     proceed_with_assumption?: boolean;
     matches: GateMatch[];
     rejected?: { case: string; decision: string };
@@ -56,7 +58,7 @@ export interface GateOutput {
 const REJECTED_SIMILARITY = 0.5;
 const MAX_MATCHES = 3;
 
-export function runGate(registry: Registry, config: Config, input: GateInput): GateOutput {
+export function runGate(registry: Registry, config: Config, input: GateInput, paths?: Paths): GateOutput {
   if (input.kindGuess === 'requirement') {
     return { data: { action: 'route_requirement', matches: [] }, next: [...GATE_NEXT.routeRequirement] };
   }
@@ -122,21 +124,25 @@ export function runGate(registry: Registry, config: Config, input: GateInput): G
     const target = registry.get(top.id);
     data.target = top.id;
     data.target_version = target.version;
-    next = [GATE_NEXT.revise(top.id, target.version), GATE_NEXT.present, GATE_NEXT.recommend];
+    next = [GATE_NEXT.skill, GATE_NEXT.revise(top.id, target.version), GATE_NEXT.present, GATE_NEXT.recommend];
   } else {
-    next = [GATE_NEXT.draft(input.session), GATE_NEXT.present, GATE_NEXT.recommend];
+    next = [GATE_NEXT.skill, GATE_NEXT.draft(input.session), GATE_NEXT.present, GATE_NEXT.recommend];
   }
 
-  if (input.headless === true) {
+  // A session the harness reports as unattended is headless even without the flag.
+  // A missing session file means it is not known to be unattended.
+  const unattended = paths !== undefined && loadSession(paths, input.session)?.attended === false;
+  if (unattended) data.unattended = true;
+  if (input.headless === true || unattended) {
     const headless = String(getSetting(config, 'ask.headless'));
     if (headless === 'halt') {
       data.halt = true;
-      next = [GATE_NEXT.halt, ...next];
+      next = [next[0]!, GATE_NEXT.halt, ...next.slice(1)];
     } else if (headless === 'assume_and_flag') {
       data.halt = false;
       data.proceed_with_assumption = true;
     } else {
-      return { data: { action: 'none', matches, reason: 'headless apply_only' }, next: [] };
+      return { data: { action: 'none', matches, reason: 'headless apply_only', ...(unattended ? { unattended: true } : {}) }, next: [] };
     }
   }
   return { data, next };

@@ -249,6 +249,7 @@ export function renderCaseSummary(c: YamlMap, opts: { draftToken?: string } = {}
 // ---------------------------------------------------------------- messages
 
 export const MESSAGES = {
+  notSetUp: "agentic-principles isn't set up — run /principles:onboard",
   retired: (id: string, reason: string) => `Retired ${id}: ${reason}`,
   merged: (id: string, into: string) => `Merged ${id} into ${into}`,
   indexHeader: (count: number) => `Principles index (${count}):`,
@@ -388,7 +389,8 @@ export const GATE_NEXT = {
   present:
     'Present data.card as a Principle check with options: the hypothesis, an alternative, a narrower version, "It\'s a requirement for this project", "Just this case"',
   recommend: 'Mark an option (Recommended) only if a principle or quoted evidence supports it, and cite it (R9)',
-  halt: 'Stop before the value-laden step and end your reply with the Principle check as your output; do not proceed on an assumption',
+  skill: 'Follow the principles:new skill for these steps',
+  halt: 'No one can answer you here: do not answer, decide or recommend on this question yourself. Draft the cards (next step), then make your whole reply the Principle check: the situation, each draft\'s data.card pasted verbatim in a code block, and numbered options. Stop there.',
   applyExisting: 'Cite the principle in your reply exactly as data.matches[0].cite',
   rejected: 'The user rejected this before; do not propose it again',
 } as const;

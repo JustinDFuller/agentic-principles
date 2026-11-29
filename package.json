@@ -9,7 +9,8 @@
   },
   "scripts": {
     "test": "node --test \"test/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "bench": "node scripts/bench-hooks.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.11",

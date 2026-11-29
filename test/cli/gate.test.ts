@@ -73,9 +73,10 @@ describe('gate and resolve (CLI)', () => {
     assert.deepEqual([r.env.data.action, r.env.data.mode, r.env.data.target, r.env.data.target_version], ['elicit', 'revise', p, 1]);
     assert.equal(r.env.data.matches[0].id, p);
     assert.equal(r.env.data.ask_now, true);
-    assert.equal(r.env.next[0], `Draft it: principles principle revise ${p} --expected-version 1`);
-    assert.equal(r.env.next[1], 'Present data.card as a Principle check with options: the hypothesis, an alternative, a narrower version, "It\'s a requirement for this project", "Just this case"');
-    assert.equal(r.env.next[2], 'Mark an option (Recommended) only if a principle or quoted evidence supports it, and cite it (R9)');
+    assert.equal(r.env.next[0], 'Follow the principles:new skill for these steps');
+    assert.equal(r.env.next[1], `Draft it: principles principle revise ${p} --expected-version 1`);
+    assert.equal(r.env.next[2], 'Present data.card as a Principle check with options: the hypothesis, an alternative, a narrower version, "It\'s a requirement for this project", "Just this case"');
+    assert.equal(r.env.next[3], 'Mark an option (Recommended) only if a principle or quoted evidence supports it, and cite it (R9)');
     assert.equal(gate('boundary', 'this feature flag case is odd').env.data.mode, 'revise');
   });
 
@@ -97,7 +98,8 @@ describe('gate and resolve (CLI)', () => {
   it('no match elicits a new principle', () => {
     const r = gate('preference', 'I like tabs more than spaces');
     assert.deepEqual([r.env.data.action, r.env.data.mode, r.env.data.matches], ['elicit', 'create', []]);
-    assert.equal(r.env.next[0], `Draft it: principles principle draft --session ${S1}`);
+    assert.equal(r.env.next[0], 'Follow the principles:new skill for these steps');
+    assert.equal(r.env.next[1], `Draft it: principles principle draft --session ${S1}`);
     assert.equal(r.env.data.target, undefined);
     // a correction with nothing to revise is also a new principle
     assert.equal(gate('correction', 'No, tabs please').env.data.mode, 'create');
@@ -118,7 +120,7 @@ describe('gate and resolve (CLI)', () => {
     assert.equal(halt.env.data.action, 'elicit');
     assert.equal(halt.env.data.halt, true);
     assert.equal(halt.env.data.proceed_with_assumption, undefined);
-    assert.equal(halt.env.next[0], 'Stop before the value-laden step and end your reply with the Principle check as your output; do not proceed on an assumption');
+    assert.match(halt.env.next[1]!, /^No one can answer you here: do not answer, decide or recommend/);
     assert.equal(gate('preference', 'tabs').env.data.halt, undefined);
 
     set('ask.headless', 'assume_and_flag');

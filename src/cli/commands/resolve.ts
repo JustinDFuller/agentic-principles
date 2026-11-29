@@ -2,7 +2,9 @@ import { PrinciplesError } from '../../core/errors.ts';
 import { normalizeId } from '../../core/ids.ts';
 import { TRIGGERS, runGate, type Trigger } from '../../core/gate.ts';
 import { resolveConflict } from '../../core/resolve.ts';
-import { flag, openStore, parseCmd, readStdin, requireSession, str } from '../common.ts';
+import type { Paths } from '../../core/config.ts';
+import { clearConflict, recordConflict } from '../../core/sessions.ts';
+import { flag, openStore, parseCmd, readStdin, requireSession, sessionFlag, str } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 
 function csv(raw: string | undefined): string[] {
@@ -12,14 +14,22 @@ function csv(raw: string | undefined): string[] {
 export function resolveCmd(args: string[]): CommandResult {
   const { values, positionals } = parseCmd(
     args,
-    { tags: { type: 'string' }, paths: { type: 'string' }, project: { type: 'string' } },
-    'resolve <A> <B> [--tags a,b] [--paths p1,p2] [--project x]',
+    { tags: { type: 'string' }, paths: { type: 'string' }, project: { type: 'string' }, session: { type: 'string' } },
+    'resolve <A> <B> [--tags a,b] [--paths p1,p2] [--project x] [--session S-…]',
     { min: 2, max: 2 },
   );
-  const { registry } = openStore();
+  const session = sessionFlag(str(values, 'session'));
+  const { paths, registry } = openStore();
   const project = str(values, 'project');
   const { data, next } = resolveConflict(registry, positionals[0]!, positionals[1]!, { tags: csv(str(values, 'tags')), paths: csv(str(values, 'paths')), ...(project !== undefined ? { project } : {}) });
+  if (session !== undefined) trackConflict(paths, session, registry.get(positionals[0]!).entity.id as string, registry.get(positionals[1]!).entity.id as string, data.result);
   return { data: { ...data }, next };
+}
+
+// An unsettled conflict is remembered for the Stop hook; a resolved one is forgotten.
+function trackConflict(paths: Paths, session: string, a: string, b: string, result: string): void {
+  if (result === 'resolved') clearConflict(paths, session, a, b);
+  else recordConflict(paths, session, a, b);
 }
 
 export function gate(args: string[]): CommandResult {
@@ -56,7 +66,7 @@ export function gate(args: string[]): CommandResult {
     between = [ids[0]!, ids[1]!];
   }
   const project = str(values, 'project');
-  const { config, registry } = openStore();
+  const { paths, config, registry } = openStore();
   const out = runGate(registry, config, {
     trigger: trigger as Trigger,
     session,
@@ -68,6 +78,9 @@ export function gate(args: string[]): CommandResult {
     tags: csv(str(values, 'tags')),
     paths: csv(str(values, 'paths')),
     ...(project !== undefined ? { project } : {}),
-  });
+  }, paths);
+  if (between !== undefined && out.data.resolve !== undefined && out.data.action === 'resolve') {
+    trackConflict(paths, session, String(registry.get(between[0]).entity.id), String(registry.get(between[1]).entity.id), out.data.resolve.result);
+  }
   return { data: { ...out.data }, next: out.next };
 }

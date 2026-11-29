@@ -1,0 +1,78 @@
+// The compact protocol card that a harness adapter injects at session start.
+// It is the short form of PROTOCOL.md: enough for a small model to follow every
+// turn, with the full document one read away. It states requirements only; the
+// user's principles reach the model through the index and per-prompt
+// injection, never through this text (R5, P-C).
+
+export interface ProtocolCardInput {
+  cli: string; // absolute path to the principles CLI
+  session: string; // S- tag
+  protocolPath: string; // absolute path to PROTOCOL.md
+  newSkill?: string; // harness-specific name of the elicitation skill
+  legend?: string; // harness-specific way for the user to see the legend
+}
+
+export function renderProtocolCard(i: ProtocolCardInput): string {
+  const skill = i.newSkill !== undefined ? ` For elicit, use the ${i.newSkill} skill.` : '';
+  const legend = i.legend !== undefined ? `\nThe user can see what cards mean with ${i.legend}.` : '';
+  return [
+    `agentic-principles is active: work from this user's principles, not your own defaults. Full protocol: ${i.protocolPath}`,
+    `CLI: ${i.cli}`,
+    `Session: ${i.session} (pass --session ${i.session} to the CLI)`,
+    '',
+    'Every turn:',
+    `1. At a trigger (the user corrects you; states a preference such as "always", "never", "I prefer"; a fork where the choice reflects values or taste; your default may differ from theirs; two principles disagree; an edge case of a principle), run: ${i.cli} gate --trigger <correction|preference|fork|default_mismatch|conflict|boundary> --session ${i.session} with the situation and the user's exact words on stdin. Do what data.action and next[] say.${skill} When ask_now is true, ask now.`,
+    '2. When you apply a principle, cite it exactly as the CLI gives it: Applying P-…: "…" for workshop principles, [P-…] for the rest.',
+    `3. The store changes only through ${i.cli} commit D-… --approved, after the user picked that exact card. Paste cards and messages from the CLI verbatim.`,
+    '4. Mark an option "(Recommended)" only when a stored principle or the user\'s quoted words support it, and name that basis.',
+    '5. A requirement (specific to one project or feature) belongs in the plan or spec, not the store. Ask before writing there.',
+    `6. Before ending a turn that cited a workshop or tested principle, run ${i.cli} checkpoint show --session ${i.session}. If data.due is true, paste data.text and ask with data.options.`,
+    '7. You can ask the user only if the AskUserQuestion tool is in your tool list. Without it (claude -p, subagents, evals), pass --headless to gate. When data.halt is true, do not answer or decide the question yourself: your whole reply is the Principle check.',
+  ].join('\n') + legend;
+}
+
+// ---------------------------------------------------------------- hook texts
+
+export function renderUnattendedNotice(): string {
+  return 'This session is unattended: no one can answer questions. At a principle opportunity, do not answer or decide the value-laden question yourself; the gate will tell you to halt, and your whole reply is then the Principle check.';
+}
+
+export function renderNotSetUpNotice(): string {
+  return 'agentic-principles is installed but not set up. If the user wants it, they can run /principles:onboard. Do not try to record principles until then.';
+}
+
+export function renderPendingNotice(held: number, drafts: number): string {
+  const parts: string[] = [];
+  if (held > 0) parts.push(`${held} held checkpoint ${held === 1 ? 'entry' : 'entries'} from earlier sessions`);
+  if (drafts > 0) parts.push(`${drafts} open ${drafts === 1 ? 'draft' : 'drafts'}`);
+  return `Pending: ${parts.join('; ')}. Mention this to the user at a natural moment and offer /principles:checkpoint.`;
+}
+
+export function renderPromptHeader(): string {
+  return 'Principles that may apply to this prompt. If you apply one, cite it in your reply: Applying P-…: "<its statement>" for a workshop principle, [P-…] for a tested or stable one.';
+}
+
+export function renderStopDraftReason(tokens: string[], cli: string): string {
+  const discard = tokens.length === 1 ? tokens[0]! : '<token>';
+  return `You drafted ${tokens.join(', ')} this turn but did not show it to the user. Show each card as a Principle check, or run: ${cli} draft discard ${discard}.`;
+}
+
+export function renderStopConflictReason(a: string, b: string): string {
+  return `The conflict between ${a} and ${b} is unresolved. Paste its Conflict line and ask the user (principles:resolve skill).`;
+}
+
+export function renderStopCheckpointReason(ids: string[], cli: string, tag: string): string {
+  return `You applied ${ids.join(', ')} this turn. Run: ${cli} checkpoint show --session ${tag}, paste data.text, and ask with data.options (principles:checkpoint skill).`;
+}
+
+export const PRE_COMPACT_MAX_CHARS = 1000;
+
+export function renderPreCompactInstructions(tag: string, citedIds: string[], draftTokens: string[], conflicts: Array<[string, string]>): string {
+  const clauses = [`the session tag ${tag}`];
+  if (citedIds.length > 0) clauses.push(`principles applied this session: ${citedIds.join(', ')}`);
+  if (draftTokens.length > 0) clauses.push(`open principle drafts: ${draftTokens.join(', ')}`);
+  if (conflicts.length > 0) clauses.push(`unresolved principle conflicts: ${conflicts.map(([a, b]) => `${a} vs ${b}`).join(', ')}`);
+  clauses.push('and any Principle check the user has not answered yet');
+  const text = `When summarizing this conversation, keep: ${clauses.slice(0, -1).join('; ')}; ${clauses[clauses.length - 1]}.`;
+  return text.length <= PRE_COMPACT_MAX_CHARS ? text : text.slice(0, PRE_COMPACT_MAX_CHARS - 1) + '…';
+}
