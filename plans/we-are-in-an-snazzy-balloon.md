@@ -86,6 +86,11 @@ The principles (P-A … P-J) are listed in Appendix A.
 | R13 | A candidate mined from existing work shows verbatim evidence, the boundary, term definitions, and a "does this generalize?" check. | P-E, P-A |
 | R14 | The agent tells principles from requirements (§1) and sends requirements to plans and specs. | T3, T4 |
 | R15 | Building this project: Opus plans, specifies and reviews each step; Sonnet subagents implement from those specs; Haiku takes small, mechanical tasks. | P-H |
+| R16 | The adapter, not the model, records whether the session is attended (in Claude Code: `CLAUDE_CODE_SESSION_ATTENDED`, falling back to `CLAUDE_CODE_ENTRYPOINT`). The gate treats unattended sessions as headless. | P-A |
+| R17 | In headless mode, halt only at forks, default mismatches and boundary cases. After a correction or stated preference, do what the user said for this case, draft but commit nothing, and end with the Principle check. | P-A, P-B |
+| R18 | The prompt hook resolves each pair of relevant principles from recorded relations and meta-principles only, and shows a `Resolved:` or `Conflict:` line. It never picks a winner without a recorded rule. | P-C |
+| R19 | The Stop hook judges whether the checkpoint was shown from the reply text, not from a command having run. Its block reason carries the rendered checkpoint. | P-D |
+| R20 | Onboarding offers a permission rule for the CLI: in all projects, in this project only, keep asking, or something else. | P-I, P-B |
 
 ---
 
