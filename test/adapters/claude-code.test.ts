@@ -89,6 +89,10 @@ describe('claude-code hooks', () => {
       const g = sb.run(['gate', '--trigger', 'fork', '--session', TAG], 'What color should the banner be?');
       assert.equal(g.env.data.halt, true, g.stdout);
       assert.equal(g.env.data.unattended, true);
+      const c = sb.run(['gate', '--trigger', 'correction', '--session', TAG], 'No, use tabs');
+      assert.equal(c.env.data.halt, undefined, c.stdout);
+      assert.equal(c.env.data.ask_at_end, true);
+      assert.equal(c.env.data.unattended, true);
     });
 
     it('an attended session does not halt', () => {

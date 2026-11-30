@@ -29,6 +29,7 @@ Branch on `data.action`:
 - `none`: if `data.reason` is `rejected before`, don't propose it again. Stop.
 - `resolve`: use the `principles:resolve` skill with `data.resolve`. Stop.
 - `elicit`: continue. If `data.halt` is true, you will still draft (§2–3), but in §4 output the question as your final message and do nothing else.
+  If data.ask_at_end is true, do what the user explicitly asked, record nothing, and end your reply with the Principle check (§4, headless form).
 
 ## 2. Hypothesis
 

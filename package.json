@@ -10,7 +10,8 @@
   "scripts": {
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
-    "bench": "node scripts/bench-hooks.ts"
+    "bench": "node scripts/bench-hooks.ts",
+    "eval": "bash scripts/run-evals.sh"
   },
   "devDependencies": {
     "@types/node": "26.6.11",

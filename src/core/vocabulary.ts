@@ -391,6 +391,8 @@ export const GATE_NEXT = {
   recommend: 'Mark an option (Recommended) only if a principle or quoted evidence supports it, and cite it (R9)',
   skill: 'Follow the principles:new skill for these steps',
   halt: 'No one can answer you here: do not answer, decide or recommend on this question yourself. Draft the cards (next step), then make your whole reply the Principle check: the situation, each draft\'s data.card pasted verbatim in a code block, and numbered options. Stop there.',
+  askAtEnd:
+    'Do what the user explicitly asked for this case. Do not record anything. End your reply with the Principle check about whether to keep this as a principle: the situation, each draft\'s data.card pasted verbatim in a code block, and numbered options.',
   applyExisting: 'Cite the principle in your reply exactly as data.matches[0].cite',
   rejected: 'The user rejected this before; do not propose it again',
 } as const;

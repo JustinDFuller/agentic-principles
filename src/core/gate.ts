@@ -44,6 +44,7 @@ export interface GateOutput {
     target_version?: number;
     ask_now?: boolean;
     halt?: boolean;
+    ask_at_end?: boolean;
     unattended?: boolean;
     proceed_with_assumption?: boolean;
     matches: GateMatch[];
@@ -136,8 +137,15 @@ export function runGate(registry: Registry, config: Config, input: GateInput, pa
   if (input.headless === true || unattended) {
     const headless = String(getSetting(config, 'ask.headless'));
     if (headless === 'halt') {
-      data.halt = true;
-      next = [next[0]!, GATE_NEXT.halt, ...next.slice(1)];
+      if (input.trigger === 'correction' || input.trigger === 'preference') {
+        // The user already said what they want for this case; only the
+        // question of keeping it as a principle waits for the end of the reply.
+        data.ask_at_end = true;
+        next = [next[0]!, GATE_NEXT.askAtEnd, ...next.slice(1)];
+      } else {
+        data.halt = true;
+        next = [next[0]!, GATE_NEXT.halt, ...next.slice(1)];
+      }
     } else if (headless === 'assume_and_flag') {
       data.halt = false;
       data.proceed_with_assumption = true;

@@ -116,12 +116,23 @@ describe('gate and resolve (CLI)', () => {
   });
 
   it('headless follows ask.headless', () => {
-    const halt = gate('preference', 'tabs', '--headless');
+    const halt = gate('fork', 'tabs', '--headless');
     assert.equal(halt.env.data.action, 'elicit');
     assert.equal(halt.env.data.halt, true);
+    assert.equal(halt.env.data.ask_at_end, undefined);
     assert.equal(halt.env.data.proceed_with_assumption, undefined);
     assert.match(halt.env.next[1]!, /^No one can answer you here: do not answer, decide or recommend/);
-    assert.equal(gate('preference', 'tabs').env.data.halt, undefined);
+    assert.equal(gate('fork', 'tabs').env.data.halt, undefined);
+    assert.equal(gate('boundary', 'tabs', '--headless').env.data.halt, true);
+
+    // correction and preference: the user already decided this case, so do not halt
+    for (const trigger of ['correction', 'preference']) {
+      const end = gate(trigger, 'tabs', '--headless');
+      assert.equal(end.env.data.action, 'elicit');
+      assert.equal(end.env.data.halt, undefined);
+      assert.equal(end.env.data.ask_at_end, true);
+      assert.match(end.env.next[1]!, /^Do what the user explicitly asked for this case\. Do not record anything\./);
+    }
 
     set('ask.headless', 'assume_and_flag');
     const assume = gate('preference', 'tabs', '--headless');

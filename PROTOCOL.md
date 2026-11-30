@@ -56,7 +56,7 @@ When a hook adds `Possible correction or preference: …` to the context, treat 
    - `resolve`: do §6 with `data.resolve`.
    - `route_requirement`: say it looks like a requirement for this project. Offer to add it to the active plan or spec, and write it only if they agree. Then ask once why they want it. If the answer is a general belief, gate again with `--trigger preference`.
    - `none`: carry on. If `data.reason` is `rejected before`, don't propose that candidate again.
-4. If `data.halt` is true, nobody can answer you. Don't answer, decide or recommend on the value-laden question yourself. Draft the cards (§5, steps 1–4), then make your whole reply the Principle check: the situation, each draft's `data.card` pasted verbatim in a code block, and numbered options. Stop there.
+4. If `data.halt` is true, nobody can answer you. Don't answer, decide or recommend on the value-laden question yourself. Draft the cards (§5, steps 1–4), then make your whole reply the Principle check: the situation, each draft's `data.card` pasted verbatim in a code block, and numbered options. Stop there. For correction and preference triggers, data.halt is not set; instead data.ask_at_end is true: do what the user explicitly asked, record nothing, and end with the Principle check.
 
 ## 5. Asking about a principle
 
