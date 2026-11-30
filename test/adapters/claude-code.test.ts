@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { sessionTag } from '../../src/core/ids.ts';
 import { readJournal, writeJournal } from '../../src/core/journal.ts';
 import { loadSession } from '../../src/core/sessions.ts';
-import { CUE_TEXT, MARKERS } from '../../src/core/vocabulary.ts';
+import { CUE_TEXT, MARKERS, REQUIREMENT_CUE } from '../../src/core/vocabulary.ts';
 import { LAUNCHER, Sandbox } from '../cli/harness.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
@@ -129,6 +129,57 @@ describe('claude-code hooks', () => {
       assert.ok(ctxOf(r).includes(CUE_TEXT));
     });
 
+    it('requirement cues add their own line, even with nothing injected', () => {
+      setup();
+      start();
+      for (const prompt of ['The endpoint must return JSON', 'We need pagination for this project', 'It needs to support retries']) {
+        assert.equal(ctxOf(hook('prompt', { session_id: SID, prompt })), REQUIREMENT_CUE, prompt);
+      }
+      assert.equal(hook('prompt', { session_id: SID, prompt: 'What time is it in Tokyo' }).stdout, '');
+    });
+
+    describe('between principles', () => {
+      const second = (): string => sb.commitPrinciple('Prefer keeping dead code behind flags during migrations.', '  keywords:\n    - dead code\n');
+
+      it('two matching principles with no relation get an unresolved line', () => {
+        const a = setup();
+        const b = second();
+        start();
+        const ctx = ctxOf(hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' }));
+        assert.ok(ctx.includes('Between these principles:'));
+        assert.match(ctx, new RegExp(`point different ways here, nothing recorded decides between them: do not choose yourself\\. Paste "Conflict: P-[0-9A-Z]{7} vs P-[0-9A-Z]{7}"`));
+        assert.ok(ctx.includes(a) && ctx.includes(b));
+      });
+
+      it('a precedes relation resolves the pair', () => {
+        const a = setup();
+        const b = second();
+        const rel = sb.run(['relation', 'draft'], `type: precedes\nfrom: ${a}\nto: ${b}\nrationale: Removal wins.\n`);
+        sb.run(['commit', rel.env.data.token, '--approved']);
+        start();
+        const ctx = ctxOf(hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' }));
+        assert.match(ctx, new RegExp(`If both apply here: Resolved: ${a} over ${b} \\(via R-[0-9A-Z]{7}\\)\\. Follow ${a}, and paste that Resolved line`));
+        assert.ok(!ctx.includes('nothing recorded decides'));
+      });
+
+      it('a single matching principle has no pair block', () => {
+        setup();
+        start();
+        assert.ok(!ctxOf(hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' })).includes('Between these principles'));
+      });
+
+      it('a principle injected earlier this session still pairs', () => {
+        const a = setup();
+        const b = second();
+        start();
+        // Only the first one matches this prompt, so only it is injected.
+        sb.run(['relevant', '--session', TAG, '--top-k', '1'], 'Should I delete this dead code?');
+        const ctx = ctxOf(hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' }));
+        assert.ok(ctx.includes('Between these principles:'));
+        assert.ok(ctx.includes(a) && ctx.includes(b));
+      });
+    });
+
     it('a corrupted config fails open', () => {
       setup();
       writeFileSync(sb.paths().configPath, 'schema: [oops\n');
@@ -145,7 +196,9 @@ describe('claude-code hooks', () => {
       const id = setup();
       const r = stop(`Applying ${id}: "${STATEMENT}"`);
       assert.equal(r.json.decision, 'block');
-      assert.match(r.json.reason, /checkpoint show/);
+      assert.ok(r.json.reason.includes('Principle checkpoint — this turn'));
+      assert.ok(r.json.reason.includes(id));
+      assert.ok(r.json.reason.includes('"Looks right — save"'));
       assert.deepEqual(readJournal(sb.paths(), TAG).map((e) => e.id), [id]);
     });
 
@@ -182,6 +235,23 @@ describe('claude-code hooks', () => {
       const r = stop(`Per ${MARKERS.citation(id)}, deleting it.`);
       assert.equal(r.stdout, '');
       assert.equal(sb.ledger().filter((e) => e.id === id && e.outcome === 'unchallenged').length, 1);
+    });
+
+    it('running checkpoint show without pasting it still blocks', () => {
+      const id = setup();
+      stop(`Applying ${id}: "${STATEMENT}"`);
+      assert.equal(sb.run(['checkpoint', 'show', '--session', TAG]).env.ok, true);
+      const r = stop(`Applying ${id}: "${STATEMENT}"`);
+      assert.equal(r.json.decision, 'block');
+      assert.ok(r.json.reason.includes('Principle checkpoint — this turn'));
+    });
+
+    it('acting on the checkpoint this turn does not block', () => {
+      const id = setup();
+      stop(`Applying ${id}: "${STATEMENT}"`);
+      assert.equal(sb.run(['checkpoint', 'show', '--session', TAG]).env.ok, true);
+      assert.equal(sb.run(['checkpoint', 'defer', '--session', TAG]).env.ok, true);
+      assert.equal(stop(`Applying ${id}: "${STATEMENT}"`).stdout, '');
     });
   });
 

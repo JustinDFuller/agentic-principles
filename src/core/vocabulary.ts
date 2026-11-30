@@ -357,6 +357,26 @@ export const CUE_PHRASES = [
 
 export const CUE_TEXT = 'Possible correction or preference: consider a principle check (run principles gate).';
 
+export const REQUIREMENT_CUE =
+  'Possible requirement for this project: if it is specific to this project or feature, say so, offer to add it to the plan or spec (ask first), and ask once why they want it. Run: principles gate --trigger preference --kind-guess requirement.';
+
+// What a draft command shows when its stdin does not parse as YAML.
+export const STDIN_EXAMPLES = {
+  principle: [
+    'stdin must be YAML, for example:',
+    'statement: "Prefer …"',
+    'rationale: "Because …"',
+    'applies_when:',
+    '  summary: "…"',
+    '  tags: [tag-one]',
+    'quotes:',
+    '  - text: "<the user\'s words>"',
+  ].join('\n'),
+  term: ['stdin must be YAML, for example:', 'term: "…"', 'definition: "…"', 'includes: […]', 'excludes: […]'].join('\n'),
+  relation: ['stdin must be YAML, for example:', 'type: precedes', 'from: P-…', 'to: P-…', 'rationale: "…"'].join('\n'),
+  case: ['stdin must be YAML, for example:', 'situation: "…"', 'principles: []', 'decision: "…"', 'outcome: rejected'].join('\n'),
+} as const;
+
 export function renderTermIndexLine(t: YamlMap): string {
   return `${str(t.id)} ${str(t.term)} — ${str(t.definition)}`;
 }
@@ -389,10 +409,10 @@ export const GATE_NEXT = {
   present:
     'Present data.card as a Principle check with options: the hypothesis, an alternative, a narrower version, "It\'s a requirement for this project", "Just this case"',
   recommend: 'Mark an option (Recommended) only if a principle or quoted evidence supports it, and cite it (R9)',
-  skill: 'Follow the principles:new skill for these steps',
+  skill: 'Use the Skill tool now to run the principles:new skill, and follow its steps',
   halt: 'No one can answer you here: do not answer, decide or recommend on this question yourself. Draft the cards (next step), then make your whole reply the Principle check: the situation, each draft\'s data.card pasted verbatim in a code block, and numbered options. Stop there.',
   askAtEnd:
-    'Do what the user explicitly asked for this case. Do not record anything. End your reply with the Principle check about whether to keep this as a principle: the situation, each draft\'s data.card pasted verbatim in a code block, and numbered options.',
+    'Do what the user explicitly asked for this case. Draft the cards (principles:new §2–3, including Terms for ambiguous words) but do not commit anything. End your reply with the Principle check about whether to keep this as a principle: the situation, each draft\'s data.card pasted verbatim in a code block, and numbered options.',
   applyExisting: 'Cite the principle in your reply exactly as data.matches[0].cite',
   rejected: 'The user rejected this before; do not propose it again',
 } as const;

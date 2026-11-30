@@ -23,6 +23,7 @@ export interface Session {
   turn: number;
   injected: string[];
   last_checkpoint_shown_at?: string;
+  last_checkpoint_action_at?: string;
   conflicts?: ConflictEntry[];
   attended?: boolean;
 }
@@ -90,6 +91,12 @@ export function markInjected(paths: Paths, tag: string, ids: string[]): Session 
 export function markCheckpointShown(paths: Paths, tag: string): Session {
   const s = ensureSession(paths, tag);
   return save(paths, { ...s, last_checkpoint_shown_at: now() });
+}
+
+// Commit, correct or defer: the checkpoint was acted on this turn.
+export function markCheckpointAction(paths: Paths, tag: string): Session {
+  const s = ensureSession(paths, tag);
+  return save(paths, { ...s, last_checkpoint_action_at: now() });
 }
 
 const samePair = (c: Pick<ConflictEntry, 'a' | 'b'>, a: string, b: string): boolean => (c.a === a && c.b === b) || (c.a === b && c.b === a);

@@ -78,7 +78,7 @@ export interface CheckpointData {
   options: readonly string[];
 }
 
-export function buildCheckpoint(ctx: Ctx, tag: string): CheckpointData {
+export function buildCheckpoint(ctx: Ctx, tag: string, opts: { markShown?: boolean } = {}): CheckpointData {
   const { paths, config, registry } = ctx;
   const session = ensureSession(paths, tag);
   const needed = neededEntries(paths, tag);
@@ -114,7 +114,7 @@ export function buildCheckpoint(ctx: Ctx, tag: string): CheckpointData {
     firmingOffers,
     heldFromEarlierSessions: entries.filter((e) => e.session !== tag).length,
   });
-  markCheckpointShown(paths, tag);
+  if (opts.markShown !== false) markCheckpointShown(paths, tag);
   return {
     due: entries.length > 0,
     text,

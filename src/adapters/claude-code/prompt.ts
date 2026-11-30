@@ -16,9 +16,10 @@ export function prompt({ input, paths, tag }: HookCtx): string | undefined {
   const topK = Number(getSetting(store.config, 'inject.prompt_top_k'));
   const budget = Number(getSetting(store.config, 'inject.prompt_max_chars')) - header.length - 1;
   const r = selectRelevant(store, tag, text, topK, budget);
-  if (r.text === '' && r.cue === undefined) return undefined;
+  if (r.text === '' && r.cue === undefined && r.requirement_cue === undefined) return undefined;
   let context = '';
   if (r.text !== '') context = `${header}\n${r.text}`;
   if (r.cue !== undefined) context = context === '' ? r.cue : `${context}\n${r.cue}`;
+  if (r.requirement_cue !== undefined) context = context === '' ? r.requirement_cue : `${context}\n${r.requirement_cue}`;
   return hookJson({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context } });
 }

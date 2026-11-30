@@ -1,6 +1,7 @@
 import { openDrafts } from '../../core/drafts.ts';
 import { readJournal, recordApplied } from '../../core/journal.ts';
-import { renderStopCheckpointReason, renderStopConflictReason, renderStopDraftReason } from '../../core/protocol-card.ts';
+import { buildCheckpoint } from '../../core/checkpoint.ts';
+import { renderStopCheckpointFallbackReason, renderStopCheckpointReason, renderStopConflictReason, renderStopDraftReason } from '../../core/protocol-card.ts';
 import { ensureSession } from '../../core/sessions.ts';
 import { MARKERS, citedPrincipleIds } from '../../core/vocabulary.ts';
 import { cliPath, hookJson, isInitialized, openStoreFor, type HookCtx } from './common.ts';
@@ -25,9 +26,16 @@ export function stop({ input, paths, tag }: HookCtx): string | undefined {
   if (conflict !== undefined) return block(renderStopConflictReason(conflict.a, conflict.b));
 
   const due = readJournal(paths, tag).filter((e) => e.review === 'needed' && e.status === 'unreviewed' && e.at >= since);
-  const shown = session.last_checkpoint_shown_at;
-  if (due.length > 0 && !message.includes(MARKERS.checkpoint) && (shown === undefined || shown < since)) {
-    return block(renderStopCheckpointReason([...new Set(due.map((e) => e.id))], cliPath(), tag));
+  const acted = session.last_checkpoint_action_at;
+  if (due.length > 0 && !message.includes(MARKERS.checkpoint) && (acted === undefined || acted < since)) {
+    const ids = [...new Set(due.map((e) => e.id))];
+    try {
+      // Same text and options as `checkpoint show`, but never marked shown: the hook cannot know the model will show it.
+      const cp = buildCheckpoint({ paths, config, registry }, tag, { markShown: false });
+      return block(renderStopCheckpointReason(ids, cliPath(), tag, cp.text, [...cp.options]));
+    } catch {
+      return block(renderStopCheckpointFallbackReason(ids, cliPath(), tag));
+    }
   }
   return undefined;
 }

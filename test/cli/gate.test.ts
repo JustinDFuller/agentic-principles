@@ -73,7 +73,7 @@ describe('gate and resolve (CLI)', () => {
     assert.deepEqual([r.env.data.action, r.env.data.mode, r.env.data.target, r.env.data.target_version], ['elicit', 'revise', p, 1]);
     assert.equal(r.env.data.matches[0].id, p);
     assert.equal(r.env.data.ask_now, true);
-    assert.equal(r.env.next[0], 'Follow the principles:new skill for these steps');
+    assert.equal(r.env.next[0], 'Use the Skill tool now to run the principles:new skill, and follow its steps');
     assert.equal(r.env.next[1], `Draft it: principles principle revise ${p} --expected-version 1`);
     assert.equal(r.env.next[2], 'Present data.card as a Principle check with options: the hypothesis, an alternative, a narrower version, "It\'s a requirement for this project", "Just this case"');
     assert.equal(r.env.next[3], 'Mark an option (Recommended) only if a principle or quoted evidence supports it, and cite it (R9)');
@@ -98,7 +98,7 @@ describe('gate and resolve (CLI)', () => {
   it('no match elicits a new principle', () => {
     const r = gate('preference', 'I like tabs more than spaces');
     assert.deepEqual([r.env.data.action, r.env.data.mode, r.env.data.matches], ['elicit', 'create', []]);
-    assert.equal(r.env.next[0], 'Follow the principles:new skill for these steps');
+    assert.equal(r.env.next[0], 'Use the Skill tool now to run the principles:new skill, and follow its steps');
     assert.equal(r.env.next[1], `Draft it: principles principle draft --session ${S1}`);
     assert.equal(r.env.data.target, undefined);
     // a correction with nothing to revise is also a new principle
@@ -131,7 +131,7 @@ describe('gate and resolve (CLI)', () => {
       assert.equal(end.env.data.action, 'elicit');
       assert.equal(end.env.data.halt, undefined);
       assert.equal(end.env.data.ask_at_end, true);
-      assert.match(end.env.next[1]!, /^Do what the user explicitly asked for this case\. Do not record anything\./);
+      assert.match(end.env.next[1]!, /^Do what the user explicitly asked for this case\. Draft the cards \(principles:new §2–3, including Terms for ambiguous words\) but do not commit anything\./);
     }
 
     set('ask.headless', 'assume_and_flag');

@@ -38,7 +38,7 @@ export function principleDraft(args: string[]): CommandResult {
   );
   const session = sessionFlag(str(values, 'session'));
   const firmReason = str(values, 'firm-reason');
-  const input = parseInput(readStdin(), 'principle draft');
+  const input = parseInput(readStdin(), 'principle draft', 'principle');
   onlyKeys(input, ['statement', 'rationale', 'applies_when', 'kind', 'strength', 'exceptions', 'examples', 'terms', 'resolver', 'quotes', 'evidence', 'origin', 'scope_level']);
   const { paths, config, registry } = openStore();
 
@@ -149,7 +149,7 @@ export function principleRevise(args: string[]): CommandResult {
   const expected = requireVersion(str(values, 'expected-version'));
   const session = sessionFlag(str(values, 'session'));
   const firmReason = str(values, 'firm-reason');
-  const patch = parseInput(readStdin(), `principle revise ${positionals[0]} --expected-version ${expected}`);
+  const patch = parseInput(readStdin(), `principle revise ${positionals[0]} --expected-version ${expected}`, 'principle');
   onlyKeys(patch, ['statement', 'rationale', 'strength', 'applies_when', 'exceptions', 'examples', 'terms', 'resolver', 'quotes'], 'the patch');
   const { paths, registry } = openStore();
   const current = loadTarget(registry, positionals[0]!, expected, 'principle');

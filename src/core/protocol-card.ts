@@ -34,7 +34,19 @@ export function renderProtocolCard(i: ProtocolCardInput): string {
 // ---------------------------------------------------------------- hook texts
 
 export function renderUnattendedNotice(): string {
-  return 'This session is unattended: no one can answer questions. At a principle opportunity, do not answer or decide the value-laden question yourself; the gate will tell you to halt, and your whole reply is then the Principle check.';
+  return 'This session is unattended: no one can answer questions. At a fork that depends on values or taste, do not decide it yourself: the gate will tell you to halt, and your whole reply is then the Principle check. After a correction or a stated preference, do what the user said, record nothing, and end with the Principle check.';
+}
+
+export function renderPairsHeader(): string {
+  return 'Between these principles:';
+}
+
+export function renderPairResolved(message: string, winner: string): string {
+  return `If both apply here: ${message}. Follow ${winner}, and paste that Resolved line in your reply.`;
+}
+
+export function renderPairUnresolved(a: string, b: string): string {
+  return `If ${a} and ${b} point different ways here, nothing recorded decides between them: do not choose yourself. Paste "Conflict: ${a} vs ${b}" and ask the user (principles:resolve skill).`;
 }
 
 export function renderNotSetUpNotice(): string {
@@ -61,7 +73,11 @@ export function renderStopConflictReason(a: string, b: string): string {
   return `The conflict between ${a} and ${b} is unresolved. Paste its Conflict line and ask the user (principles:resolve skill).`;
 }
 
-export function renderStopCheckpointReason(ids: string[], cli: string, tag: string): string {
+export function renderStopCheckpointReason(ids: string[], cli: string, tag: string, checkpointText: string, options: string[]): string {
+  return `You applied ${ids.join(', ')} this turn. End your reply with this principle checkpoint, pasted verbatim in a code block, then ask the user to choose: ${options.map((o) => `"${o}"`).join(', ')} (principles:checkpoint skill). If the user is not here to answer, still paste it and list the options.\n\n${checkpointText}`;
+}
+
+export function renderStopCheckpointFallbackReason(ids: string[], cli: string, tag: string): string {
   return `You applied ${ids.join(', ')} this turn. Run: ${cli} checkpoint show --session ${tag}, paste data.text, and ask with data.options (principles:checkpoint skill).`;
 }
 

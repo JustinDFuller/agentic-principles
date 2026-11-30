@@ -15,7 +15,7 @@ const SEMANTIC_FIELDS = ['term', 'definition', 'includes', 'excludes'];
 export function termDraft(args: string[]): CommandResult {
   const { values } = parseCmd(args, { session: { type: 'string' }, model: { type: 'string' } }, 'term draft [--session S-…] [--model <name>]');
   const session = sessionFlag(str(values, 'session'));
-  const input = parseInput(readStdin(), 'term draft');
+  const input = parseInput(readStdin(), 'term draft', 'term');
   onlyKeys(input, ['term', 'definition', 'includes', 'excludes', 'examples', 'quotes', 'origin']);
   const { paths, config, registry } = openStore();
   const primary = registry.primaryFor('user');
@@ -71,7 +71,7 @@ export function termRevise(args: string[]): CommandResult {
   );
   const expected = requireVersion(str(values, 'expected-version'));
   const session = sessionFlag(str(values, 'session'));
-  const patch = parseInput(readStdin(), `term revise ${positionals[0]} --expected-version ${expected}`);
+  const patch = parseInput(readStdin(), `term revise ${positionals[0]} --expected-version ${expected}`, 'term');
   onlyKeys(patch, ['term', 'definition', 'includes', 'excludes', 'examples', 'quotes'], 'the patch');
   const { paths, registry } = openStore();
   const current = loadTarget(registry, positionals[0]!, expected, 'term');

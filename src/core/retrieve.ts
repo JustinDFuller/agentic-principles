@@ -1,6 +1,6 @@
 import type { Registry } from './registry.ts';
 import { STOPWORDS } from './similar.ts';
-import { CUE_PHRASES, CUE_TEXT } from './vocabulary.ts';
+import { CUE_PHRASES, CUE_TEXT, REQUIREMENT_CUE } from './vocabulary.ts';
 import type { YamlMap } from './yaml.ts';
 
 // Lexical retrieval, done in the core so every backend ranks the same way:
@@ -138,4 +138,25 @@ const CUE_REGEXES = CUE_PHRASES.map((p) => {
 export function detectCue(prompt: string): string | undefined {
   const text = prompt.replace(/[\u2018\u2019]/g, "'");
   return CUE_REGEXES.some((r) => r.test(text)) ? CUE_TEXT : undefined;
+}
+
+const REQUIREMENT_REGEXES = [/\bfor this (project|repo|repository|feature|service|app|endpoint)\b/i, /\b(must|has to|needs to) (return|be|have|support|accept|reject|respond)\b/i];
+
+// Returns the cue line when the prompt reads like a requirement for this project.
+export function detectRequirementCue(prompt: string): string | undefined {
+  return REQUIREMENT_REGEXES.some((r) => r.test(prompt)) ? REQUIREMENT_CUE : undefined;
+}
+
+// Every tag of an active principle whose words all appear in the prompt.
+export function promptTags(registry: Registry, prompt: string): string[] {
+  const words = new Set(tokenize(prompt));
+  const out = new Set<string>();
+  for (const r of registry.list('principle')) {
+    if (!r.valid || r.entity.status !== 'active') continue;
+    for (const t of strList(map(r.entity.applies_when).tags)) {
+      const toks = tokenize(t.replace(/-/g, ' '));
+      if (toks.length > 0 && toks.every((w) => words.has(w))) out.add(t);
+    }
+  }
+  return [...out];
 }

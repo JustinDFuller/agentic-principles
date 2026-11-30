@@ -10,7 +10,7 @@ import { PLACEHOLDER, commitNext, renderCard } from '../records.ts';
 export function caseDraft(args: string[]): CommandResult {
   const { values } = parseCmd(args, { session: { type: 'string' } }, 'case draft [--session S-…]');
   const session = sessionFlag(str(values, 'session'));
-  const input = parseInput(readStdin(), 'case draft');
+  const input = parseInput(readStdin(), 'case draft', 'case');
   onlyKeys(input, ['situation', 'principles', 'decision', 'resolution', 'outcome', 'feedback_quote', 'context', 'produced']);
   const { paths, config, registry } = openStore();
   if (input.principles !== undefined && !Array.isArray(input.principles)) {

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { sessionTag } from '../../src/core/ids.ts';
 import { loadSession, startSession } from '../../src/core/sessions.ts';
-import { renderIndexLine } from '../../src/core/vocabulary.ts';
+import { REQUIREMENT_CUE, renderIndexLine } from '../../src/core/vocabulary.ts';
 import { Sandbox } from './harness.ts';
 
 const S1 = sessionTag('one');
@@ -103,6 +103,12 @@ describe('search and relevant (CLI)', () => {
     const r = relevant('time for toggle cleanup');
     assert.deepEqual(r.injected, [id]);
     assert.match(r.text, new RegExp(`\\n\\nTerm ${t} — "deprecated toggle"\\n  Means:`));
+  });
+
+  it('flags a possible requirement, and nothing for other prompts', () => {
+    assert.equal(relevant('This is only for this project, ok').requirement_cue, REQUIREMENT_CUE);
+    assert.equal(relevant('The handler has to return a 404').requirement_cue, REQUIREMENT_CUE);
+    assert.equal(relevant('Where is the config file').requirement_cue, undefined);
   });
 
   it('flags a possible correction or preference', () => {

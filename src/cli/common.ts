@@ -4,6 +4,7 @@ import { loadConfig, openRegistry, resolvePaths, type Config, type Paths } from 
 import { PrinciplesError } from '../core/errors.ts';
 import { isId, normalizeId } from '../core/ids.ts';
 import type { Registry } from '../core/registry.ts';
+import { STDIN_EXAMPLES } from '../core/vocabulary.ts';
 import { parseYaml, type YamlMap } from '../core/yaml.ts';
 
 export type FlagValues = Record<string, string | boolean | undefined>;
@@ -71,7 +72,7 @@ export function readStdin(): string {
 }
 
 // Content starting with "{" is JSON; anything else is the strict YAML subset.
-export function parseInput(text: string, command: string): YamlMap {
+export function parseInput(text: string, command: string, kind: keyof typeof STDIN_EXAMPLES): YamlMap {
   const trimmed = text.trim();
   if (trimmed === '') {
     throw new PrinciplesError('E_USAGE', 'this command reads its fields from stdin, and stdin was empty', {
@@ -92,7 +93,17 @@ export function parseInput(text: string, command: string): YamlMap {
     }
     return v as YamlMap;
   }
-  return parseYaml(text);
+  try {
+    return parseYaml(text);
+  } catch (e) {
+    if (e instanceof PrinciplesError && e.code === 'E_YAML') {
+      throw new PrinciplesError('E_YAML', e.message, {
+        details: e.details,
+        hint: e.hint === undefined ? STDIN_EXAMPLES[kind] : `${e.hint}\n${STDIN_EXAMPLES[kind]}`,
+      });
+    }
+    throw e;
+  }
 }
 
 export function asMap(v: unknown): YamlMap | undefined {

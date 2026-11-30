@@ -117,6 +117,15 @@ describe('draft and commit', () => {
     assert.equal(r.env.errors[0]!.code, 'E_YAML');
   });
 
+  it('plain prose on stdin is E_YAML with an example hint', () => {
+    const r = sb.run(['principle', 'draft'], 'I would like to prefer small steps always\n');
+    assert.equal(r.env.errors[0]!.code, 'E_YAML');
+    assert.ok(r.env.errors[0]!.hint!.includes('statement:'));
+    const t = sb.run(['term', 'draft'], 'just some words\n');
+    assert.equal(t.env.errors[0]!.code, 'E_YAML');
+    assert.ok(t.env.errors[0]!.hint!.includes('definition:'));
+  });
+
   it('missing required fields and unknown fields are E_INVALID', () => {
     const r = sb.run(['principle', 'draft'], 'statement: Prefer small steps.\n');
     assert.equal(r.status, 2);

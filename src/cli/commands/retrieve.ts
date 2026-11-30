@@ -1,6 +1,8 @@
 import { PrinciplesError } from '../../core/errors.ts';
 import { ensureSession, markInjected } from '../../core/sessions.ts';
-import { detectCue, searchPrinciples, searchTerms } from '../../core/retrieve.ts';
+import { detectCue, detectRequirementCue, promptTags, searchPrinciples, searchTerms } from '../../core/retrieve.ts';
+import { renderPairResolved, renderPairsHeader, renderPairUnresolved } from '../../core/protocol-card.ts';
+import { resolveConflict } from '../../core/resolve.ts';
 import { getSetting } from '../../core/settings.ts';
 import { renderIndexLine, renderPrincipleCard, renderTermCard, renderTermIndexLine } from '../../core/vocabulary.ts';
 import type { YamlMap } from '../../core/yaml.ts';
@@ -30,7 +32,18 @@ export interface RelevantResult {
   text: string;
   injected: string[];
   cue?: string;
+  requirement_cue?: string;
+  pairs?: PairResult[];
 }
+
+export interface PairResult {
+  a: string;
+  b: string;
+  result: string;
+  message: string;
+}
+
+const PAIR_CAP = 4;
 
 // Picks the top-k principles for a prompt that were not injected yet this
 // session, as full cards with their terms, and marks them injected. Shared by
@@ -40,9 +53,9 @@ export function selectRelevant(open: Open, tag: string, prompt: string, topK: nu
   const minScore = Number(getSetting(config, 'inject.prompt_min_score'));
   const session = ensureSession(paths, tag);
 
-  const chosen = searchPrinciples(registry, prompt)
-    .filter((s) => s.score >= minScore && !session.injected.includes(s.id))
-    .slice(0, topK);
+  const earlier = new Set(session.injected);
+  const scored = searchPrinciples(registry, prompt).filter((s) => s.score >= minScore);
+  const chosen = scored.filter((s) => !earlier.has(s.id)).slice(0, topK);
 
   const blocks: string[] = [];
   const injected: string[] = [];
@@ -62,8 +75,47 @@ export function selectRelevant(open: Open, tag: string, prompt: string, topK: nu
     injected.push(s.id);
   }
   if (injected.length > 0) markInjected(paths, tag, injected);
+
+  // Pairs among the principles relevant to this prompt: injected now, or
+  // skipped because they were injected earlier this session.
+  let text = blocks.join('\n\n');
+  const pairs: PairResult[] = [];
+  const lines: string[] = [];
+  if (injected.length > 0) {
+    const relevantIds = scored.filter((s) => injected.includes(s.id) || earlier.has(s.id)).slice(0, PAIR_CAP).map((s) => s.id);
+    const tags = promptTags(registry, prompt);
+    for (let i = 0; i < relevantIds.length; i++) {
+      for (let j = i + 1; j < relevantIds.length; j++) {
+        const a = relevantIds[i]!;
+        const b = relevantIds[j]!;
+        try {
+          const { data } = resolveConflict(registry, a, b, { tags, paths: [] });
+          pairs.push({ a, b, result: data.result, message: data.message });
+          lines.push(data.result === 'resolved' ? renderPairResolved(data.message, data.winner!) : renderPairUnresolved(a, b));
+        } catch {
+          // a pair that cannot be resolved here contributes nothing
+        }
+      }
+    }
+    const header = renderPairsHeader();
+    const kept: string[] = [];
+    let size = used + 2 + header.length;
+    for (const line of lines) {
+      if (size + 1 + line.length > budget) break;
+      size += 1 + line.length;
+      kept.push(line);
+    }
+    if (kept.length > 0) text = `${text}\n\n${header}\n${kept.join('\n')}`;
+  }
   const cue = detectCue(prompt);
-  return { text: blocks.join('\n\n'), injected, ...(cue !== undefined ? { cue } : {}) };
+  const requirement = detectRequirementCue(prompt);
+  return {
+    text,
+    injected,
+    ...(cue !== undefined ? { cue } : {}),
+    ...(requirement !== undefined ? { requirement_cue: requirement } : {}),
+    ...(pairs.length > 0 ? { pairs } : {}),
+  };
 }
 
 export function relevant(args: string[]): CommandResult {

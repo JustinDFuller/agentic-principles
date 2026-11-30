@@ -2,6 +2,7 @@ import { buildCheckpoint, commitCheckpoint, correctUse, endSession } from '../..
 import { openDrafts } from '../../core/drafts.ts';
 import { PrinciplesError } from '../../core/errors.ts';
 import { pendingEntries } from '../../core/journal.ts';
+import { markCheckpointAction } from '../../core/sessions.ts';
 import { CHECKPOINT_MESSAGES } from '../../core/vocabulary.ts';
 import { flag, idList, openStore, parseCmd, readStdin, requireSession, str } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
@@ -31,7 +32,9 @@ export function checkpointCommit(args: string[]): CommandResult {
       hint: 'Show data.text from principles checkpoint show; commit only after the user chose "Looks right — save"',
     });
   }
-  const r = commitCheckpoint(openStore(), tag, { promote: idList(str(values, 'promote'), '--promote'), except: idList(str(values, 'except'), '--except') });
+  const store = openStore();
+  const r = commitCheckpoint(store, tag, { promote: idList(str(values, 'promote'), '--promote'), except: idList(str(values, 'except'), '--except') });
+  markCheckpointAction(store.paths, tag);
   return { data: { ...r }, next: ['Paste data.message to the user verbatim'] };
 }
 
@@ -39,13 +42,16 @@ export function checkpointCorrect(args: string[]): CommandResult {
   const { values, positionals } = parseCmd(args, { session: { type: 'string' } }, 'checkpoint correct <id> --session S-…', { min: 1, max: 1 });
   const tag = requireSession(str(values, 'session'));
   const note = readStdin().trim();
-  const r = correctUse(openStore(), tag, positionals[0]!, note === '' ? undefined : note);
+  const store = openStore();
+  const r = correctUse(store, tag, positionals[0]!, note === '' ? undefined : note);
+  markCheckpointAction(store.paths, tag);
   return { data: { id: r.id, reset: r.reset, version: r.version, message: r.message }, next: r.next };
 }
 
 export function checkpointDefer(args: string[]): CommandResult {
   const { values } = parseCmd(args, { session: { type: 'string' } }, 'checkpoint defer --session S-…');
-  requireSession(str(values, 'session'));
+  const tag = requireSession(str(values, 'session'));
+  markCheckpointAction(openStore().paths, tag);
   return { data: { message: CHECKPOINT_MESSAGES.deferred } };
 }
 

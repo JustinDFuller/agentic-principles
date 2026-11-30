@@ -26,7 +26,7 @@ function endpoint(registry: Registry, raw: unknown, field: 'from' | 'to'): { id:
 export function relationDraft(args: string[]): CommandResult {
   const { values } = parseCmd(args, { session: { type: 'string' } }, 'relation draft [--session S-…]');
   const session = sessionFlag(str(values, 'session'));
-  const input = parseInput(readStdin(), 'relation draft');
+  const input = parseInput(readStdin(), 'relation draft', 'relation');
   onlyKeys(input, ['type', 'from', 'to', 'when', 'rationale', 'case']);
   const { paths, config, registry } = openStore();
   if (typeof input.type !== 'string' || !(RELATION_TYPES as readonly string[]).includes(input.type)) {
