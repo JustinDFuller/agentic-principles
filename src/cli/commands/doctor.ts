@@ -1,12 +1,13 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { DIRS, FilesBackend, SOURCE_FILE } from '../../store/backends/files.ts';
-import { sourceConfigs, type Config } from '../../store/config.ts';
+import { loadConfig, openRegistry, resolvePaths, sourceConfigs, type Config } from '../../store/config.ts';
+import { checkStoreInvariants, type ViolationCode } from '../../store/invariants.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { recordKindOfId, type RecordKind } from '../../records/ids.ts';
 import { unknownTopLevelKeys, validate } from '../../records/schema.ts';
 import { parseFrontMatter, parseYaml } from '../../foundation/yaml.ts';
-import { flag, openStore, parseCmd } from '../common.ts';
+import { flag, parseCmd } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 
 export interface Issue {
@@ -27,6 +28,15 @@ export interface Fixed {
 }
 
 const TMP_RE = /\.tmp-\d+(?:-\d+)?$/;
+const SCAN_CODES: Record<ViolationCode, string[]> = {
+  MISSING_SOURCE: ['MISSING_SOURCE', 'E_YAML'],
+  UNPARSEABLE: ['E_YAML'],
+  INVALID: ['E_INVALID'],
+  MISSING_ID: [],
+  COLLISION: [],
+  DANGLING_REFERENCE: [],
+  INDEX_DAMAGED: [],
+};
 const KIND_OF_DIR = new Map<string, RecordKind>(Object.entries(DIRS).map(([k, d]) => [d, k as RecordKind]));
 
 function walkAll(dir: string): string[] {
@@ -122,13 +132,20 @@ export function scanAll(config: Config, fix: boolean): { issues: Issue[]; fixed:
 
 export function doctor(args: string[]): CommandResult {
   const { values } = parseCmd(args, { fix: { type: 'boolean' } }, 'doctor [--fix]');
-  const { config } = openStore();
+  const config = loadConfig(resolvePaths());
   const { issues, fixed } = scanAll(config, flag(values, 'fix'));
   const fixedKeys = new Set(fixed.map((f) => `${f.source}\t${f.locator}\t${f.code}`));
   const remaining = issues.filter((i) => !fixedKeys.has(`${i.source}\t${i.locator}\t${i.code}`));
-  const healthy = remaining.every((i) => i.severity !== 'error');
+  const reported = (v: { code: ViolationCode; source: string; locator?: string }): boolean =>
+    remaining.some((i) => i.severity === 'error' && i.source === v.source && i.locator === v.locator && SCAN_CODES[v.code].includes(i.code));
+  const invariantIssues: Issue[] = checkStoreInvariants(openRegistry(config))
+    .filter((v) => !reported(v))
+    .map((v) => ({ severity: 'error', code: v.code, source: v.source, locator: v.locator ?? v.id ?? '', message: v.message, fixable: false }));
+  const allIssues = [...issues, ...invariantIssues];
+  const outstanding = [...remaining, ...invariantIssues];
+  const healthy = outstanding.every((i) => i.severity !== 'error');
   const next: string[] = [];
   if (!flag(values, 'fix') && issues.some((i) => i.fixable)) next.push('Run principles doctor --fix to repair the fixable issues');
-  if (remaining.some((i) => i.severity === 'error')) next.push('Tell the user which files are broken (data.issues[].locator); do not edit store files yourself');
-  return { data: { healthy, issues, fixed }, next };
+  if (outstanding.some((i) => i.severity === 'error')) next.push('Tell the user which files are broken (data.issues[].locator); do not edit store files yourself');
+  return { data: { healthy, issues: allIssues, fixed }, next };
 }

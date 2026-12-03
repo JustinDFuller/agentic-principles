@@ -1,4 +1,5 @@
 import type { YamlMap } from '../foundation/yaml.ts';
+import { PrinciplesError } from '../foundation/errors.ts';
 
 export const GLOSS = {
   strength: {
@@ -237,6 +238,11 @@ export const MESSAGES = {
   merged: (id: string, into: string) => `Merged ${id} into ${into}`,
   indexHeader: (count: number) => `Principles index (${count}):`,
   indexMore: (n: number) => `… ${n} more; run: principles search "<words>"`,
+  hookStopped: (event: string, e: unknown): string => {
+    const message = e instanceof Error ? e.message : String(e);
+    const hint = e instanceof PrinciplesError && e.hint !== undefined ? ` (${e.hint})` : '';
+    return `agentic-principles: the ${event} hook stopped: ${message}${hint}`;
+  },
 } as const;
 
 export function describeChange(change: 'semantic' | 'editorial' | 'firming', fields: string[], reason?: string): string {

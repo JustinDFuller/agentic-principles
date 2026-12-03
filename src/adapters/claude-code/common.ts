@@ -1,8 +1,7 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { loadConfig, openRegistry, resolvePaths, type Config, type Paths } from '../../store/config.ts';
+import { resolvePaths, type Paths } from '../../store/config.ts';
 import { sessionTag } from '../../records/ids.ts';
-import type { Registry } from '../../store/registry.ts';
 
 export interface HookInput {
   session_id?: string;
@@ -50,11 +49,6 @@ export function hookCtx(input: HookInput): HookCtx {
 
 export function isInitialized(paths: Paths): boolean {
   return existsSync(paths.configPath);
-}
-
-export function openStoreFor(paths: Paths): { paths: Paths; config: Config; registry: Registry } {
-  const config = loadConfig(paths);
-  return { paths, config, registry: openRegistry(config) };
 }
 
 export function hookJson(obj: unknown): string {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { sessionTag } from '../../src/records/ids.ts';
 import { readJournal, writeJournal } from '../../src/checkpoints/journal.ts';
@@ -114,13 +114,35 @@ describe('claude-code hooks', () => {
       assert.equal(hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' }).stdout, '');
     });
 
-    it('slash commands, irrelevant prompts and bad input print nothing', () => {
+    it('slash commands and irrelevant prompts print nothing', () => {
       setup();
       assert.equal(hook('prompt', { session_id: SID, prompt: '/principles:review dead code' }).stdout, '');
       assert.equal(hook('prompt', { session_id: SID, prompt: 'What time is it in Tokyo' }).stdout, '');
+    });
+
+    it('bad input prints one systemMessage and exits 0', () => {
+      setup();
       const bad = hook('prompt', 'not json');
       assert.equal(bad.status, 0);
-      assert.equal(bad.stdout, '');
+      assert.match(bad.json.systemMessage, /^agentic-principles: the prompt hook stopped: /);
+      assert.equal(bad.stdout.split('\n').filter((l) => l !== '').length, 1);
+    });
+
+    it('a broken record file stops the prompt hook, and the message names principles doctor', () => {
+      setup();
+      writeFileSync(join(sb.store, 'principles', 'P-0000009--broken.md'), '---\nid: P-0000009\nstatement: {oops: 1}\n---\n');
+      const r = hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' });
+      assert.equal(r.status, 0);
+      assert.match(r.json.systemMessage, /principles doctor/);
+    });
+
+    it('a damaged session file names internal bookkeeping in the systemMessage', () => {
+      setup();
+      start();
+      writeFileSync(join(sb.state, 'sessions', `${TAG}.json`), '{not json');
+      const r = hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' });
+      assert.equal(r.status, 0);
+      assert.match(r.json.systemMessage, /internal bookkeeping/);
     });
 
     it('a cue phrase adds the cue line', () => {
@@ -179,12 +201,12 @@ describe('claude-code hooks', () => {
       });
     });
 
-    it('a corrupted config fails open', () => {
+    it('a corrupted config prints one systemMessage and exits 0', () => {
       setup();
       writeFileSync(sb.paths().configPath, 'schema: [oops\n');
       const r = hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' });
       assert.equal(r.status, 0);
-      assert.equal(r.stdout, '');
+      assert.match(r.json.systemMessage, /the prompt hook stopped/);
     });
   });
 

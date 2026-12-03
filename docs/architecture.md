@@ -40,7 +40,17 @@ Checked when the registry opens:
 - No id names unrelated records in two sources. The same lineage (same `origin_store` and `created_at`) is a copy, not a collision.
 - Every reference resolves: a principle's terms, a relation's endpoints, and successors.
 
-A violation stops the command with `E_STORE_INVARIANT`, listing each broken file. `principles doctor` is the only command that opens a broken store, because its job is to report and repair.
+- An index file, if present, parses. A stale index is normal and is rebuilt; a damaged one is a violation.
+
+A violation stops the command with `E_STORE_INVARIANT`, listing each broken file.
+- `principles doctor` and `principles status` still run on a broken store, because their job is to report. doctor also repairs what it can.
+- A failure to read or write the index is `E_INDEX`, and the fix is to delete the index file; it is rebuilt from the store.
+
+### Bookkeeping files
+- Session files, journal lines and draft files parse.
+- The drafts directory holds only `D-XXXXXXX.json` files.
+
+A violation is `E_STATE_DAMAGED`, naming the file. These files hold only internal bookkeeping, so the fix is to delete the file.
 
 ### Records
 - Ids are a kind prefix plus 7 Crockford base32 characters, and never encode scope.
@@ -48,8 +58,12 @@ A violation stops the command with `E_STORE_INVARIANT`, listing each broken file
 - A rationale starts with "Because".
 - A `workshop` principle has no `must` and no absolute words, unless the draft carried `--firm-reason`.
 
+### Setup
+- `init --git` checks that git runs before it creates anything.
+
 ### Drafts
 - A token exists, hasn't expired, and was created by this CLI.
+- Flags that don't apply to a draft's kind, such as `--approval-quote` on a case, are usage errors, not ignored.
 - `commit` requires `--approved`. Without it: `E_NEEDS_USER`.
 - A revision commits only if the record is still at the version it was drafted from. Otherwise `E_VERSION_CONFLICT`.
 
@@ -58,6 +72,8 @@ A violation stops the command with `E_STORE_INVARIANT`, listing each broken file
 - With no applicable rule, the result is `unresolved` and the user decides. No default, scope order or strength order is assumed.
 
 ### Checkpoints
+- Every id the agent cites is an active principle. If one isn't, nothing is recorded, and the error names the ids.
+- Every journal entry in a checkpoint still resolves to a principle.
 - Each principle counts toward maturity at most once per session.
 - A checkpoint counts as reviewed only after `checkpoint commit`, `correct` or `defer`. Running `checkpoint show` doesn't count.
 

@@ -105,7 +105,7 @@ export function resolveConflict(registry: Registry, aInput: string, bInput: stri
 function decide(registry: Registry, aInput: string, bInput: string, ctx: ResolveContext): ResolveResult {
   const principle = (input: string): YamlMap => {
     const rec = registry.get(input);
-    if (rec.kind !== 'principle' || rec.entity.status !== 'active' || !rec.valid) {
+    if (rec.kind !== 'principle' || rec.entity.status !== 'active') {
       throw new PrinciplesError('E_INVALID', `${input} must be an active principle`, { field: 'principle' });
     }
     return rec.entity;
@@ -120,18 +120,14 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
   const canon = (id: string): string => {
     let c = canonCache.get(id);
     if (c === undefined) {
-      try {
-        c = String(registry.get(id).entity.id);
-      } catch {
-        c = id;
-      }
+      c = String(registry.get(id).entity.id);
       canonCache.set(id, c);
     }
     return c;
   };
   const edges: Edge[] = registry
     .list('relation')
-    .filter((r) => r.valid && r.entity.status === 'active')
+    .filter((r) => r.entity.status === 'active')
     .map((r) => ({
       id: String(r.entity.id),
       type: String(r.entity.type),
@@ -143,7 +139,6 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
   const precedents = (): Precedent[] =>
     registry
       .list('case')
-      .filter((c) => c.valid)
       .filter((c) => {
         const ids = (Array.isArray(c.entity.principles) ? c.entity.principles : []).map((p) => canon(String(map(p).id)));
         return ids.includes(A) && ids.includes(B);
@@ -196,7 +191,7 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
   const refines = edges.filter((e) => e.type === 'refines');
   const metas = registry
     .list('principle')
-    .filter((r) => r.valid && r.entity.status === 'active' && r.entity.kind === 'meta' && typeof map(r.entity.resolver).type === 'string')
+    .filter((r) => r.entity.status === 'active' && r.entity.kind === 'meta' && typeof map(r.entity.resolver).type === 'string')
     .map((r) => r.entity);
   const vote = (meta: YamlMap): Vote => {
     const resolver = map(meta.resolver);

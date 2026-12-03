@@ -62,7 +62,6 @@ describe('draft and commit', () => {
     const id = sb.commitPrinciple('Prefer small steps.');
     const r = sb.run(['show', id]);
     assert.equal(r.status, 0);
-    assert.equal(r.env.data.valid, true);
     assert.equal(r.env.data.version, 1);
     assert.match(r.env.data.card, new RegExp(`Principle ${id}`));
     const typo = `${id.slice(0, -1)}${id.endsWith('0') ? '1' : '0'}`;
@@ -175,6 +174,8 @@ describe('draft and commit', () => {
     assert.ok(existsSync(p));
     assert.equal(JSON.parse(readFileSync(p, 'utf8')).entity.id, undefined);
     writeFileSync(join(sb.state, 'drafts', 'junk.json'), 'not json');
-    assert.equal(sb.run(['draft', 'list']).status, 0);
+    const broken = sb.run(['draft', 'list']);
+    assert.equal(broken.status, 2);
+    assert.equal(broken.env.errors[0]!.code, 'E_STATE_DAMAGED');
   });
 });

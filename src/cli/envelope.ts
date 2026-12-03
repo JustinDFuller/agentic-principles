@@ -25,8 +25,10 @@ const EXIT_CODES: Partial<Record<ErrorCode, number>> = {
   E_VERSION_CONFLICT: 4,
   E_ID_EXISTS: 4,
   E_ALREADY_EXISTS: 4,
-  E_COLLISION: 4,
   E_NEEDS_USER: 5,
+  E_STORE_INVARIANT: 2,
+  E_STATE_DAMAGED: 2,
+  E_INDEX: 2,
 };
 
 export function exitCodeFor(env: Envelope): number {

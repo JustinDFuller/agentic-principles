@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { PrinciplesError } from '../../src/foundation/errors.ts';
 import { sessionTag } from '../../src/records/ids.ts';
 import { pendingEntries, readJournal, recordApplied, updateStatuses } from '../../src/checkpoints/journal.ts';
 import { beginTurn, loadSession, markCheckpointShown, markInjected, startSession } from '../../src/sessions/sessions.ts';
@@ -56,18 +57,18 @@ describe('journal', () => {
     assert.equal(first.recorded.length, 1);
     const again = recordApplied(registry, testConfig(), paths, S1, [pid(1)]);
     assert.equal(again.recorded.length, 0);
-    assert.deepEqual(again.skipped, [{ id: pid(1), reason: 'already recorded this session' }]);
+    assert.deepEqual(again.already_recorded, [pid(1)]);
     assert.equal(readJournal(paths, S1).length, 1);
     assert.equal(recordApplied(registry, testConfig(), paths, S2, [pid(1)]).recorded.length, 1);
   });
 
-  it('skips non-principles, inactive and unknown ids with a warning each', () => {
+  it('a non-principle or unknown id stops the whole record, and nothing is written', () => {
     const paths = testPaths(root);
     put(registry, 'term', { ...{ schema: 'principles/term@1', id: 'T-0000001', slug: 't', term: 'tt', status: 'active', scope: { level: 'user', key: 'local' }, definition: 'A thing.', meaning_version: 1, version: 1, provenance: { origin: 'user_stated', origin_store: 'st_AAAAAAAA' }, history: [{ version: 1, meaning_version: 1, at: FAKE_NOW, change: 'created', summary: 'Created' }], created_at: FAKE_NOW, updated_at: FAKE_NOW } });
-    const r = recordApplied(registry, testConfig(), paths, S1, ['T-0000001', pid(4), 'P-ZZZZZZZ']);
-    assert.equal(r.recorded.length, 0);
-    assert.equal(r.skipped.length, 3);
-    assert.equal(r.warnings.length, 3);
+    assert.throws(
+      () => recordApplied(registry, testConfig(), paths, S1, ['T-0000001', pid(1), 'P-ZZZZZZZ']),
+      (e) => e instanceof PrinciplesError && e.code === 'E_NOT_FOUND' && e.message === 'Not active principles: T-0000001, P-ZZZZZZZ',
+    );
     assert.equal(readJournal(paths, S1).length, 0);
   });
 

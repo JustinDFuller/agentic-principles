@@ -1,15 +1,16 @@
+import { openStore } from '../../cli/common.ts';
 import { openDrafts } from '../../drafts/drafts.ts';
 import { readJournal, recordApplied } from '../../checkpoints/journal.ts';
 import { buildCheckpoint } from '../../checkpoints/checkpoint.ts';
-import { renderStopCheckpointFallbackReason, renderStopCheckpointReason, renderStopConflictReason, renderStopDraftReason } from '../../vocabulary/protocol-card.ts';
+import { renderStopCheckpointReason, renderStopConflictReason, renderStopDraftReason } from '../../vocabulary/protocol-card.ts';
 import { ensureSession } from '../../sessions/sessions.ts';
 import { MARKERS, citedPrincipleIds } from '../../vocabulary/vocabulary.ts';
-import { cliPath, hookJson, isInitialized, openStoreFor, type HookCtx } from './common.ts';
+import { cliPath, hookJson, isInitialized, type HookCtx } from './common.ts';
 
 export function stop({ input, paths, tag }: HookCtx): string | undefined {
   if (!isInitialized(paths)) return undefined;
   const message = typeof input.last_assistant_message === 'string' ? input.last_assistant_message : '';
-  const { config, registry } = openStoreFor(paths);
+  const { config, registry } = openStore(paths);
   const cited = citedPrincipleIds(message);
   if (cited.length > 0) recordApplied(registry, config, paths, tag, cited);
   if (input.stop_hook_active === true) return undefined;
@@ -29,12 +30,8 @@ export function stop({ input, paths, tag }: HookCtx): string | undefined {
   const acted = session.last_checkpoint_action_at;
   if (due.length > 0 && !message.includes(MARKERS.checkpoint) && (acted === undefined || acted < since)) {
     const ids = [...new Set(due.map((e) => e.id))];
-    try {
-      const cp = buildCheckpoint({ paths, config, registry }, tag, { markShown: false });
-      return block(renderStopCheckpointReason(ids, cliPath(), tag, cp.text, [...cp.options]));
-    } catch {
-      return block(renderStopCheckpointFallbackReason(ids, cliPath(), tag));
-    }
+    const cp = buildCheckpoint({ paths, config, registry }, tag, { markShown: false });
+    return block(renderStopCheckpointReason(ids, cliPath(), tag, cp.text, [...cp.options]));
   }
   return undefined;
 }

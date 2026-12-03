@@ -88,12 +88,13 @@ export function commit(args: string[]): CommandResult {
   }
 
   const entity: YamlMap = structuredClone(draft.entity);
-  const warnings: string[] = [];
   const quote = str(values, 'approval-quote');
-  if (quote !== undefined && quote.trim() !== '') {
-    if (draft.kind === 'case') warnings.push('--approval-quote is stored only on principles, terms and relations; it was ignored');
-    else appendQuote(entity, quote.trim(), draft.session);
+  if (quote !== undefined && draft.kind === 'case') {
+    throw new PrinciplesError('E_USAGE', '--approval-quote applies to principles, terms and relations, not cases', {
+      hint: 'Drop --approval-quote when committing a case draft',
+    });
   }
+  if (quote !== undefined && quote.trim() !== '') appendQuote(entity, quote.trim(), draft.session);
   const at = now();
   entity.updated_at = at;
 
@@ -128,7 +129,6 @@ export function commit(args: string[]): CommandResult {
   if (draft.kind === 'case' && draft.session !== undefined) clearSettledConflicts(paths, draft.session, entity);
   return {
     data: { id, version: result.version, kind: draft.kind, op: draft.op, message },
-    warnings,
     next: ['Paste data.message to the user verbatim'],
   };
 }

@@ -186,29 +186,6 @@ test('superseded records are not forwarded', () => {
   assert.deepEqual(got.forwarded_from, []);
 });
 
-test('a collision between sources with different lineage throws E_COLLISION', () => {
-  const { registry, backends } = build([{ name: 'user' }, { name: 'user-mirror', role: 'mirror' }]);
-  backends.user!.put({ kind: 'principle', entity: principle() }, null);
-  backends['user-mirror']!.put(
-    { kind: 'principle', entity: principle({ provenance: { origin: 'user_stated', origin_store: 'st_BBBBBBBB' } }) },
-    null,
-  );
-  const e = expectCode(() => registry.get('P-0000001'), 'E_COLLISION');
-  assert.deepEqual([...(e.details.sources as string[])].sort(), ['user', 'user-mirror']);
-  const listed = registry.list('principle');
-  assert.equal(listed.length, 1);
-  assert.equal(listed[0]!.valid, false);
-  assert.equal(listed[0]!.source, 'user');
-  assert.ok(listed[0]!.warnings[0]!.startsWith('collision: '));
-});
-
-test('different created_at with the same origin_store is also a collision', () => {
-  const { registry, backends } = build([{ name: 'user' }, { name: 'user-mirror', role: 'mirror' }]);
-  backends.user!.put({ kind: 'principle', entity: principle() }, null);
-  backends['user-mirror']!.put({ kind: 'principle', entity: principle({ created_at: '2026-01-01T00:00:00Z' }) }, null);
-  expectCode(() => registry.get('P-0000001'), 'E_COLLISION');
-});
-
 test('same lineage with different versions: primary wins, with a divergent warning', () => {
   const { registry, backends } = build([{ name: 'user-mirror', role: 'mirror' }, { name: 'user' }]);
   backends['user-mirror']!.put({ kind: 'principle', entity: principle({ statement: 'Mirror copy.' }) }, null);
@@ -288,13 +265,11 @@ test('list passes filters through', () => {
   assert.deepEqual(registry.list('principle', { status: ['active'] }).map((r) => r.entity.id), ['P-0000001']);
 });
 
-test('invalid records are returned with an invalid warning', () => {
+test('a broken record file makes get and list throw E_STORE_INVARIANT', () => {
   const { registry } = build([{ name: 'user' }]);
   writeFileSync(join(root, 'user', 'principles', 'P-0000007--bad.md'), '---\nid: P-0000007\nstatement: {oops: 1}\n---\n');
-  const got = registry.get('P-0000007');
-  assert.equal(got.valid, false);
-  assert.equal(got.warnings.length, 1);
-  assert.match(got.warnings[0]!, /^invalid: line 3:/);
+  expectCode(() => registry.get('P-0000007'), 'E_STORE_INVARIANT');
+  expectCode(() => registry.list('principle'), 'E_STORE_INVARIANT');
 });
 
 test('allocateId avoids ids held by any source and any record kind', () => {

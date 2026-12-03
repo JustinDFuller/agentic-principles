@@ -1,8 +1,9 @@
+import { openStore } from '../../cli/common.ts';
 import { renderPromptHeader } from '../../vocabulary/protocol-card.ts';
 import { attendedFromEnv, beginTurn, loadSession, startSession } from '../../sessions/sessions.ts';
 import { getSetting } from '../../settings/settings.ts';
 import { selectRelevant } from '../../cli/commands/retrieve.ts';
-import { hookJson, isInitialized, openStoreFor, type HookCtx } from './common.ts';
+import { hookJson, isInitialized, type HookCtx } from './common.ts';
 
 export function prompt({ input, paths, tag }: HookCtx): string | undefined {
   if (!isInitialized(paths)) return undefined;
@@ -11,7 +12,7 @@ export function prompt({ input, paths, tag }: HookCtx): string | undefined {
   const text = typeof input.prompt === 'string' ? input.prompt : '';
   if (text.trim().startsWith('/')) return undefined;
 
-  const store = openStoreFor(paths);
+  const store = openStore(paths);
   const header = renderPromptHeader();
   const topK = Number(getSetting(store.config, 'inject.prompt_top_k'));
   const budget = Number(getSetting(store.config, 'inject.prompt_max_chars')) - header.length - 1;

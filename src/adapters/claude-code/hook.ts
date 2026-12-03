@@ -1,5 +1,7 @@
 import { readStdin } from '../../cli/common.ts';
-import { hookCtx, parseHookInput } from './common.ts';
+import { PrinciplesError } from '../../foundation/errors.ts';
+import { MESSAGES } from '../../vocabulary/vocabulary.ts';
+import { hookCtx, hookJson, parseHookInput } from './common.ts';
 
 type Handler = (ctx: ReturnType<typeof hookCtx>) => string | undefined;
 
@@ -19,14 +21,17 @@ export async function runHook(args: string[]): Promise<void> {
   const debug = process.env.PRINCIPLES_DEBUG === '1';
   try {
     const load = Object.hasOwn(EVENTS, event) ? EVENTS[event] : undefined;
-    if (load === undefined) throw new Error(`unknown hook event "${event}"`);
+    if (load === undefined) throw new PrinciplesError('E_USAGE', `unknown hook event "${event}"`);
     const harness = args.indexOf('--harness');
-    if (harness >= 0 && args[harness + 1] !== 'claude-code') throw new Error(`unsupported harness "${args[harness + 1] ?? ''}"`);
+    if (harness >= 0 && args[harness + 1] !== 'claude-code') {
+      throw new PrinciplesError('E_USAGE', `unsupported harness "${args[harness + 1] ?? ''}"`);
+    }
     const handler = await load();
     const out = handler(hookCtx(parseHookInput(readStdin())));
     if (out !== undefined && out !== '') process.stdout.write(out.endsWith('\n') ? out : `${out}\n`);
   } catch (e) {
     if (debug) process.stderr.write(`principles hook ${event}: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`);
+    process.stdout.write(`${hookJson({ systemMessage: MESSAGES.hookStopped(event, e) })}\n`);
   }
   if (args.includes('--timing')) process.stderr.write(`hook ${event} ${Math.round(performance.now() - started)}ms\n`);
   process.exitCode = 0;

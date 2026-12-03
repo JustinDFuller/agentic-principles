@@ -96,20 +96,13 @@ function rank(scored: Scored[]): Scored[] {
 }
 
 function termNamesOf(registry: Registry, p: YamlMap): string[] {
-  const out: string[] = [];
-  for (const id of strList(p.terms)) {
-    try {
-      out.push(String(registry.get(id).entity.term ?? ''));
-    } catch {
-    }
-  }
-  return out;
+  return strList(p.terms).map((id) => String(registry.get(id).entity.term));
 }
 
 export function searchPrinciples(registry: Registry, query: string): Scored[] {
   const docs = registry
     .list('principle')
-    .filter((r) => r.valid && r.entity.status === 'active')
+    .filter((r) => r.entity.status === 'active')
     .map((r) => principleDoc(r.entity, termNamesOf(registry, r.entity)));
   return rank(scoreDocs(query, docs));
 }
@@ -117,7 +110,7 @@ export function searchPrinciples(registry: Registry, query: string): Scored[] {
 export function searchTerms(registry: Registry, query: string): Scored[] {
   const docs = registry
     .list('term')
-    .filter((r) => r.valid && r.entity.status === 'active')
+    .filter((r) => r.entity.status === 'active')
     .map((r) => termDoc(r.entity));
   return rank(scoreDocs(query, docs));
 }
@@ -142,7 +135,7 @@ export function promptTags(registry: Registry, prompt: string): string[] {
   const words = new Set(tokenize(prompt));
   const out = new Set<string>();
   for (const r of registry.list('principle')) {
-    if (!r.valid || r.entity.status !== 'active') continue;
+    if (r.entity.status !== 'active') continue;
     for (const t of strList(map(r.entity.applies_when).tags)) {
       const toks = tokenize(t.replace(/-/g, ' '));
       if (toks.length > 0 && toks.every((w) => words.has(w))) out.add(t);

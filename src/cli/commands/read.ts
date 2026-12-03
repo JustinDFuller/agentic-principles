@@ -9,9 +9,9 @@ import { asList, asMap, openStore, parseCmd, str } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { renderCard } from '../records.ts';
 
-const SUMMARY_FIELDS = ['id', 'kind', 'principle_kind', 'status', 'strength', 'maturity', 'statement', 'term', 'type', 'from', 'to', 'situation', 'outcome', 'source', 'valid', 'warnings'];
+const SUMMARY_FIELDS = ['id', 'kind', 'principle_kind', 'status', 'strength', 'maturity', 'statement', 'term', 'type', 'from', 'to', 'situation', 'outcome', 'source', 'warnings'];
 
-function summarize(kind: RecordKind, r: { entity: YamlMap; source: string; valid: boolean; warnings: string[] }): Record<string, unknown> {
+function summarize(kind: RecordKind, r: { entity: YamlMap; source: string; warnings: string[] }): Record<string, unknown> {
   const e = r.entity;
   const out: Record<string, unknown> = { id: e.id, kind, status: typeof e.status === 'string' ? e.status : 'recorded' };
   if (kind === 'principle') {
@@ -29,7 +29,6 @@ function summarize(kind: RecordKind, r: { entity: YamlMap; source: string; valid
     out.outcome = e.outcome;
   }
   out.source = r.source;
-  out.valid = r.valid;
   out.warnings = r.warnings;
   return out;
 }
@@ -78,33 +77,25 @@ export function show(args: string[]): CommandResult {
     record: rec.entity,
     source: rec.source,
     version: rec.version,
-    valid: rec.valid,
-    errors: rec.errors,
     warnings: rec.warnings,
     forwarded_from: rec.forwarded_from,
-    card: rec.valid ? renderCard(rec.kind, rec.entity, registry) : null,
+    card: renderCard(rec.kind, rec.entity, registry),
   };
   const id = String(rec.entity.id);
-  if (rec.kind === 'principle' && rec.valid) data.maturity = maturityEvidence(rec.entity, registry.readLedger(), thresholdsFrom(config));
+  if (rec.kind === 'principle') data.maturity = maturityEvidence(rec.entity, registry.readLedger(), thresholdsFrom(config));
   if (withs.includes('relations')) {
     data.relations = registry
       .list('relation')
-      .filter((r) => r.valid && r.entity.status === 'active' && (asMap(r.entity.from)?.id === id || asMap(r.entity.to)?.id === id))
+      .filter((r) => r.entity.status === 'active' && (asMap(r.entity.from)?.id === id || asMap(r.entity.to)?.id === id))
       .map((r) => ({ id: r.entity.id, line: renderRelationLine(r.entity) }));
   }
   if (withs.includes('terms')) {
-    data.terms = asList(rec.entity.terms).flatMap((t) => {
-      try {
-        return typeof t === 'string' ? [registry.get(t).entity] : [];
-      } catch {
-        return [];
-      }
-    });
+    data.terms = asList(rec.entity.terms).flatMap((t) => (typeof t === 'string' ? [registry.get(t).entity] : []));
   }
   if (withs.includes('cases')) {
     data.cases = registry
       .list('case')
-      .filter((c) => c.valid && asList(c.entity.principles).some((p) => asMap(p)?.id === id))
+      .filter((c) => asList(c.entity.principles).some((p) => asMap(p)?.id === id))
       .map((c) => ({ id: c.entity.id, situation: c.entity.situation, outcome: c.entity.outcome }));
   }
   return { data };
@@ -129,7 +120,6 @@ export function renderCmd(args: string[]): CommandResult {
       return { data: { text: renderCard(d.kind, d.entity, registry, d.token) } };
     }
     const rec = registry.get(target);
-    if (!rec.valid) throw new PrinciplesError('E_INVALID', `${target} is invalid and cannot be rendered`, { hint: 'Run principles doctor' });
     return { data: { text: renderCard(rec.kind, rec.entity, registry) } };
   }
   if (sub === 'index') {
@@ -138,7 +128,7 @@ export function renderCmd(args: string[]): CommandResult {
     const rawBudget = str(values, 'budget');
     if (rawBudget !== undefined && !/^\d+$/.test(rawBudget)) throw new PrinciplesError('E_USAGE', '--budget must be a whole number');
     const budget = rawBudget !== undefined ? Number(rawBudget) : Number(getSetting(config, 'inject.index_max_chars'));
-    return { data: renderIndex(registry.list('principle').filter((r) => r.valid && r.entity.status === 'active').map((r) => r.entity), budget) };
+    return { data: renderIndex(registry.list('principle').filter((r) => r.entity.status === 'active').map((r) => r.entity), budget) };
   }
   throw new PrinciplesError('E_USAGE', `unknown render target "${sub}"`, { hint: 'Use: render card <id|D-token>, render legend, or render index' });
 }

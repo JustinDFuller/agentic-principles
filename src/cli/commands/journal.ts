@@ -19,5 +19,5 @@ export function journalRecord(args: string[]): CommandResult {
   if (ids.length === 0) ids = citedPrincipleIds(readStdin());
   const { paths, config, registry } = openStore();
   const r = recordApplied(registry, config, paths, tag, ids, str(values, 'where'));
-  return { data: { recorded: r.recorded, skipped: r.skipped, auto_logged: r.auto_logged }, warnings: r.warnings };
+  return { data: { recorded: r.recorded, already_recorded: r.already_recorded, auto_logged: r.auto_logged } };
 }

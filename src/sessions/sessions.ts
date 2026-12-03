@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { writeFileAtomic } from '../foundation/atomic.ts';
 import { now } from '../foundation/clock.ts';
 import type { Paths } from '../store/config.ts';
+import { parseStateJson } from '../foundation/errors.ts';
 
 export type SessionSource = 'startup' | 'resume' | 'clear' | 'compact';
 
@@ -37,11 +38,7 @@ function save(paths: Paths, s: Session): Session {
 export function loadSession(paths: Paths, tag: string): Session | null {
   const p = pathOf(paths, tag);
   if (!existsSync(p)) return null;
-  try {
-    return JSON.parse(readFileSync(p, 'utf8')) as Session;
-  } catch {
-    return null;
-  }
+  return parseStateJson(p, readFileSync(p, 'utf8')) as Session;
 }
 
 function fresh(tag: string): Session {

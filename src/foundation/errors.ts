@@ -9,11 +9,13 @@ export type ErrorCode =
   | 'E_READ_ONLY'
   | 'E_SCOPE_MISMATCH'
   | 'E_NO_WRITABLE_SOURCE'
-  | 'E_COLLISION'
   | 'E_FIRM_TOO_EARLY'
   | 'E_NOT_INITIALIZED'
   | 'E_NEEDS_USER'
-  | 'E_INTERNAL';
+  | 'E_INTERNAL'
+  | 'E_STORE_INVARIANT'
+  | 'E_STATE_DAMAGED'
+  | 'E_INDEX';
 
 export interface ErrorDetail {
   code: ErrorCode;
@@ -50,5 +52,20 @@ export class PrinciplesError extends Error {
     if (this.field !== undefined) d.field = this.field;
     if (this.hint !== undefined) d.hint = this.hint;
     return [d];
+  }
+}
+
+export function stateDamaged(file: string, detail: string): PrinciplesError {
+  return new PrinciplesError('E_STATE_DAMAGED', `${file} is damaged: ${detail}`, {
+    hint: `Delete ${file}; it holds only internal bookkeeping`,
+  });
+}
+
+export function parseStateJson(file: string, text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e;
+    throw stateDamaged(file, `not valid JSON (${e.message})`);
   }
 }

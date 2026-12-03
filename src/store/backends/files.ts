@@ -13,21 +13,25 @@ import {
   writeSync,
   appendFileSync,
 } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { recordKindOfId, type RecordKind } from '../../records/ids.ts';
 import { canonicalize, validate, type AnyRecord, type Scope } from '../../records/schema.ts';
 import { parseFrontMatter, parseYaml, stringifyFrontMatter, stringifyYaml, type YamlMap } from '../../foundation/yaml.ts';
-import type {
-  Backend,
-  Capabilities,
-  LedgerEvent,
-  ListFilter,
-  PutInput,
-  PutResult,
-  SourceDescription,
-  SourceRole,
-  StoredRecord,
+import {
+  filterRecords,
+  recordsOf,
+  type Backend,
+  type Capabilities,
+  type LedgerEvent,
+  type ListFilter,
+  type PutInput,
+  type PutResult,
+  type ScannedFile,
+  type ScanProblem,
+  type SourceDescription,
+  type SourceRole,
+  type StoredRecord,
 } from './backend.ts';
 
 export const FORMAT_VERSION = 1;
@@ -94,11 +98,16 @@ export interface FilesBackendOptions {
   role?: SourceRole;
 }
 
+interface ScanEntry {
+  path: string;
+  file: ScannedFile;
+}
+
 export class FilesBackend implements Backend {
   readonly root: string;
   private readonly role: SourceRole;
   private description: SourceDescription | null = null;
-  private locations: Map<string, string> | null = null;
+  private scans = new Map<RecordKind, ScanEntry[]>();
 
   constructor(opts: FilesBackendOptions) {
     this.root = opts.root;
@@ -144,79 +153,71 @@ export class FilesBackend implements Backend {
     return this.description;
   }
 
-  private loadLocations(): Map<string, string> {
-    if (this.locations !== null) return this.locations;
-    const map = new Map<string, string>();
-    for (const kind of Object.keys(DIRS) as RecordKind[]) {
-      for (const file of walk(join(this.root, DIRS[kind]))) {
-        const name = file.split(sep).pop()!;
-        const fromName = /^([PTRC]-[0-9A-Z]{7})/.exec(name)?.[1];
-        let id = fromName;
-        try {
-          const parsed = parseFrontMatter(readFileSync(file, 'utf8'));
-          if (typeof parsed.data.id === 'string') id = parsed.data.id;
-        } catch {
-        }
-        if (id !== undefined) map.set(id, file);
-      }
+  sourceProblem(): string | null {
+    if (!existsSync(join(this.root, SOURCE_FILE))) return `${SOURCE_FILE} is missing; the store cannot be identified`;
+    try {
+      this.describe();
+      return null;
+    } catch (e) {
+      if (!(e instanceof PrinciplesError)) throw e;
+      return e.message;
     }
-    this.locations = map;
-    return map;
   }
 
-  private read(kind: RecordKind, path: string): StoredRecord {
+  private scanEntries(kind: RecordKind): ScanEntry[] {
+    let entries = this.scans.get(kind);
+    if (entries === undefined) {
+      entries = walk(join(this.root, DIRS[kind])).map((path) => this.readFile(kind, path));
+      this.scans.set(kind, entries);
+    }
+    return entries;
+  }
+
+  scan(kind: RecordKind): ScannedFile[] {
+    return this.scanEntries(kind).map((e) => e.file);
+  }
+
+  private readFile(kind: RecordKind, path: string): ScanEntry {
     const text = readFileSync(path, 'utf8');
     const locator = relative(this.root, path);
+    const hash = sha256(text);
+    let doc;
     try {
-      const doc = parseFrontMatter(text);
-      const issues = validate(kind, doc.data);
-      return {
-        kind,
-        entity: doc.data,
-        body: doc.body,
-        version: typeof doc.data.version === 'number' ? doc.data.version : 0,
-        hash: sha256(text),
-        locator,
-        valid: issues.length === 0,
-        errors: issues.map((i) => ({ code: i.code, message: i.message, ...(i.field === undefined ? {} : { field: i.field }) })),
-      };
+      doc = parseFrontMatter(text);
     } catch (e) {
       if (!(e instanceof PrinciplesError)) throw e;
       const line = typeof e.details.line === 'number' ? (e.details.line as number) : undefined;
-      return {
-        kind,
-        entity: {},
-        body: '',
-        version: 0,
-        hash: sha256(text),
-        locator,
-        valid: false,
-        errors: [{ code: e.code, message: e.message, ...(line === undefined ? {} : { line }) }],
-      };
+      const problem: ScanProblem = { code: 'UNPARSEABLE', message: e.message, ...(line === undefined ? {} : { line }) };
+      return { path, file: { kind, locator, problems: [problem], record: null } };
     }
+    const problems: ScanProblem[] = [];
+    if (typeof doc.data.id !== 'string') problems.push({ code: 'MISSING_ID', message: 'the front matter has no string "id"' });
+    const first = validate(kind, doc.data)[0];
+    if (first !== undefined) {
+      problems.push({ code: 'INVALID', message: first.field === undefined ? first.message : `${first.field}: ${first.message}`, ...(first.field === undefined ? {} : { field: first.field }) });
+    }
+    const record: StoredRecord | null =
+      problems.length === 0
+        ? {
+            kind,
+            id: String(doc.data.id),
+            entity: doc.data,
+            body: doc.body,
+            version: typeof doc.data.version === 'number' ? doc.data.version : 0,
+            hash,
+            locator,
+          }
+        : null;
+    return { path, file: { kind, locator, problems, record } };
   }
 
   get(kind: RecordKind, id: string): StoredRecord | null {
-    const path = this.loadLocations().get(id);
-    if (path === undefined || !existsSync(path)) return null;
     if (recordKindOfId(id) !== kind) return null;
-    return this.read(kind, path);
+    return recordsOf(this.scan(kind)).find((r) => r.id === id) ?? null;
   }
 
   list(kind: RecordKind, filter: ListFilter = {}): StoredRecord[] {
-    const out: StoredRecord[] = [];
-    for (const [id, path] of this.loadLocations()) {
-      if (recordKindOfId(id) !== kind) continue;
-      if (filter.ids !== undefined && !filter.ids.includes(id)) continue;
-      const rec = this.read(kind, path);
-      if (filter.status !== undefined && !filter.status.includes(String(rec.entity.status))) continue;
-      if (filter.tags_any !== undefined) {
-        const tags = ((rec.entity.applies_when as YamlMap | undefined)?.tags ?? []) as string[];
-        if (!filter.tags_any.some((t) => tags.includes(t))) continue;
-      }
-      out.push(rec);
-    }
-    return out.sort((a, b) => String(a.entity.id).localeCompare(String(b.entity.id)));
+    return filterRecords(recordsOf(this.scan(kind)), kind, filter);
   }
 
   expectedPath(kind: RecordKind, entity: YamlMap): string {
@@ -266,10 +267,10 @@ export class FilesBackend implements Backend {
     if (issues.length > 0) throw new PrinciplesError('E_INVALID', `${input.kind} ${id} is invalid`, { issues });
     const text = stringifyFrontMatter({ data: entity, body: input.body ?? existing?.body ?? '' });
     const path = this.pathFor(input.kind, entity);
+    const oldPath = this.scanEntries(input.kind).find((e) => e.file.record?.id === id)?.path;
     writeAtomic(path, text);
-    const oldPath = this.locations?.get(id);
     if (oldPath !== undefined && oldPath !== path && existsSync(oldPath)) unlinkSync(oldPath);
-    this.loadLocations().set(id, path);
+    this.scans.clear();
     return { version, hash: sha256(text), locator: relative(this.root, path) };
   }
 
@@ -325,6 +326,6 @@ export class FilesBackend implements Backend {
   }
 
   refresh(): void {
-    this.locations = null;
+    this.scans.clear();
   }
 }

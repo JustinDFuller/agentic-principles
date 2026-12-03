@@ -83,12 +83,9 @@ export function selectRelevant(open: Open, tag: string, prompt: string, topK: nu
       for (let j = i + 1; j < relevantIds.length; j++) {
         const a = relevantIds[i]!;
         const b = relevantIds[j]!;
-        try {
-          const { data } = resolveConflict(registry, a, b, { tags, paths: [] });
-          pairs.push({ a, b, result: data.result, message: data.message });
-          lines.push(data.result === 'resolved' ? renderPairResolved(data.message, data.winner!) : renderPairUnresolved(a, b));
-        } catch {
-        }
+        const { data } = resolveConflict(registry, a, b, { tags, paths: [] });
+        pairs.push({ a, b, result: data.result, message: data.message });
+        lines.push(data.result === 'resolved' ? renderPairResolved(data.message, data.winner!) : renderPairUnresolved(a, b));
       }
     }
     const header = renderPairsHeader();

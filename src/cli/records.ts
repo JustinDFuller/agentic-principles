@@ -17,10 +17,7 @@ export function termMap(entity: YamlMap, registry: Registry): Map<string, YamlMa
   const out = new Map<string, YamlMap>();
   for (const t of asList(entity.terms)) {
     if (typeof t !== 'string') continue;
-    try {
-      out.set(t, registry.get(t).entity);
-    } catch {
-    }
+    out.set(t, registry.get(t).entity);
   }
   return out;
 }

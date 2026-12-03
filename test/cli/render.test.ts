@@ -50,7 +50,6 @@ describe('render, list and settings', () => {
     assert.equal(sb.run(['list', '--kind', 'term']).env.data.count, 0);
     assert.equal(sb.run(['list', '--kind', 'bogus']).status, 1);
     const full = sb.run(['list']).env.data.records[0];
-    assert.equal(full.valid, true);
     assert.equal(full.source, 'user');
   });
 

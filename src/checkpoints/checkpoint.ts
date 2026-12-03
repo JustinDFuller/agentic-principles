@@ -2,7 +2,7 @@ import type { LedgerEvent } from '../store/backends/backend.ts';
 import { now } from '../foundation/clock.ts';
 import type { Config, Paths } from '../store/config.ts';
 import { PrinciplesError } from '../foundation/errors.ts';
-import { LEDGER_LEVEL, journalSessions, readJournal, updateStatuses, writeJournal, type JournalEntry } from './journal.ts';
+import { LEDGER_LEVEL, journalPath, journalSessions, readJournal, updateStatuses, writeJournal, type JournalEntry } from './journal.ts';
 import { maturityEvidence, thresholdsFrom, type Thresholds } from './maturity.ts';
 import type { Registry } from '../store/registry.ts';
 import { ensureSession, loadSession, markCheckpointShown } from '../sessions/sessions.ts';
@@ -55,7 +55,7 @@ function promotionsWith(registry: Registry, ledger: readonly LedgerEvent[], extr
   const all = [...ledger, ...extra];
   const out: Promotion[] = [];
   for (const r of registry.list('principle')) {
-    if (!r.valid || r.entity.status !== 'active') continue;
+    if (r.entity.status !== 'active') continue;
     const ev = maturityEvidence(r.entity, all, thresholds);
     if (ev.eligible_for !== null) out.push({ id: String(r.entity.id), from: String(r.entity.maturity), to: ev.eligible_for, confirmed: ev.confirmed, sessions: ev.sessions });
   }
@@ -76,18 +76,17 @@ export function buildCheckpoint(ctx: Ctx, tag: string, opts: { markShown?: boole
   const { paths, config, registry } = ctx;
   const session = ensureSession(paths, tag);
   const needed = neededEntries(paths, tag);
+  const missing = needed.filter((e) => registry.find(e.id) === null);
+  if (missing.length > 0) {
+    const ids = [...new Set(missing.map((e) => e.id))];
+    const files = [...new Set(missing.map((e) => journalPath(paths, e.session)))];
+    throw new PrinciplesError('E_NOT_FOUND', `The journal names principles that are not in the store: ${ids.join(', ')} (journal: ${files.join(', ')})`, {
+      hint: 'Restore those principles, or delete the journal file(s) named above; they hold only internal bookkeeping',
+    });
+  }
   const statements = new Map<string, string>();
-  const entries: CheckpointEntry[] = needed.map((e) => {
-    if (!statements.has(e.id)) {
-      let statement = '';
-      try {
-        statement = String(registry.get(e.id).entity.statement ?? '');
-      } catch {
-      }
-      statements.set(e.id, statement);
-    }
-    return { ...e, statement: statements.get(e.id)! };
-  });
+  for (const id of new Set(needed.map((e) => e.id))) statements.set(id, String(registry.get(id).entity.statement));
+  const entries: CheckpointEntry[] = needed.map((e) => ({ ...e, statement: statements.get(e.id)! }));
   const autoLogged = readJournal(paths, tag).filter((e) => e.review === 'auto').length;
 
   const ledger = registry.readLedger();
@@ -180,11 +179,9 @@ export function commitCheckpoint(ctx: Ctx, tag: string, opts: { promote: string[
 }
 
 function canonicalId(registry: Registry, input: string, field: string): string {
-  try {
-    return String(registry.get(input).entity.id);
-  } catch {
-    throw new PrinciplesError('E_NOT_FOUND', `no principle ${input}`, { field });
-  }
+  const rec = registry.find(input);
+  if (rec === null) throw new PrinciplesError('E_NOT_FOUND', `no principle ${input}`, { field });
+  return String(rec.entity.id);
 }
 
 export interface CorrectResult {

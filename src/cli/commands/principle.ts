@@ -97,7 +97,7 @@ export function principleDraft(args: string[]): CommandResult {
     ...(session !== undefined ? { session } : {}),
     ...(firmReason !== undefined ? { firm_reason: firmReason } : {}),
   });
-  const similar = findSimilar(String(entity.statement), registry.list('principle').filter((r) => r.valid));
+  const similar = findSimilar(String(entity.statement), registry.list('principle'));
   return {
     data: {
       token: draft.token,
@@ -114,12 +114,6 @@ export function principleDraft(args: string[]): CommandResult {
 export function loadTarget(registry: Registry, idInput: string, expected: number, kind: 'principle' | 'term' | 'relation', opts: { requireActive?: boolean } = {}): ResolvedRecord {
   const rec = registry.get(idInput, { followMerges: false });
   if (rec.kind !== kind) throw new PrinciplesError('E_USAGE', `${idInput} is a ${rec.kind}, not a ${kind}`);
-  if (!rec.valid) {
-    throw new PrinciplesError('E_INVALID', `${rec.entity.id ?? idInput} is invalid and cannot be changed`, {
-      hint: 'Run principles doctor and ask the user to fix the file',
-      issues: rec.errors.map((e) => ({ code: 'E_INVALID' as const, message: e.message, ...(e.field === undefined ? {} : { field: e.field }) })),
-    });
-  }
   if (opts.requireActive !== false && rec.entity.status !== 'active') {
     throw new PrinciplesError('E_INVALID', `${String(rec.entity.id)} is ${String(rec.entity.status)}, not active`, { hint: 'Only active records can be changed' });
   }
@@ -295,7 +289,7 @@ export function principleMerge(args: string[]): CommandResult {
   const current = loadTarget(registry, positionals[0]!, expected, 'principle');
   const target = registry.get(intoRaw, { followMerges: false });
   const intoId = String(target.entity.id);
-  if (target.kind !== 'principle' || target.entity.status !== 'active' || !target.valid) {
+  if (target.kind !== 'principle' || target.entity.status !== 'active') {
     throw new PrinciplesError('E_INVALID', `${intoId} must be an active principle to merge into`, { field: 'into' });
   }
   if (intoId === String(current.entity.id) || normalizeId(intoRaw) === current.entity.id) {

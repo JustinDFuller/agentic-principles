@@ -1,6 +1,7 @@
 import { readSync } from 'node:fs';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import { loadConfig, openRegistry, resolvePaths, type Config, type Paths } from '../store/config.ts';
+import { assertStoreInvariants } from '../store/invariants.ts';
 import { PrinciplesError } from '../foundation/errors.ts';
 import { isId, normalizeId } from '../records/ids.ts';
 import type { Registry } from '../store/registry.ts';
@@ -40,10 +41,11 @@ export interface Open {
   registry: Registry;
 }
 
-export function openStore(): Open {
-  const paths = resolvePaths();
+export function openStore(paths: Paths = resolvePaths()): Open {
   const config = loadConfig(paths);
-  return { paths, config, registry: openRegistry(config) };
+  const registry = openRegistry(config);
+  assertStoreInvariants(registry);
+  return { paths, config, registry };
 }
 
 export function readStdin(): string {

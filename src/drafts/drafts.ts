@@ -1,6 +1,6 @@
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
-import { PrinciplesError } from '../foundation/errors.ts';
+import { PrinciplesError, parseStateJson, stateDamaged } from '../foundation/errors.ts';
 import { generateId, kindOfId, normalizeId, type RecordKind } from '../records/ids.ts';
 import { now } from '../foundation/clock.ts';
 import type { Paths } from '../store/config.ts';
@@ -55,7 +55,7 @@ export function isExpired(d: Draft, at: string = now()): boolean {
 function readRaw(paths: Paths, token: string): Draft | null {
   const p = pathOf(paths, token);
   if (!existsSync(p)) return null;
-  return JSON.parse(readFileSync(p, 'utf8')) as Draft;
+  return parseStateJson(p, readFileSync(p, 'utf8')) as Draft;
 }
 
 function save(paths: Paths, d: Draft): void {
@@ -113,15 +113,13 @@ export function discardDraft(paths: Paths, tokenInput: string): Draft {
 
 export function listDrafts(paths: Paths): Draft[] {
   if (!existsSync(paths.draftsDir)) return [];
-  const out: Draft[] = [];
-  for (const name of readdirSync(paths.draftsDir).sort()) {
-    if (!/^D-[0-9A-Z]{7}\.json$/.test(name)) continue;
-    try {
-      out.push(JSON.parse(readFileSync(join(paths.draftsDir, name), 'utf8')) as Draft);
-    } catch {
-    }
-  }
-  return out;
+  return readdirSync(paths.draftsDir)
+    .sort()
+    .map((name) => {
+      const p = join(paths.draftsDir, name);
+      if (!/^D-[0-9A-Z]{7}\.json$/.test(name)) throw stateDamaged(p, 'drafts are named D-XXXXXXX.json, and this file is not one');
+      return parseStateJson(p, readFileSync(p, 'utf8')) as Draft;
+    });
 }
 
 export function openDrafts(paths: Paths): Draft[] {

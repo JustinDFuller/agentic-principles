@@ -2,9 +2,10 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeFileAtomic } from '../foundation/atomic.ts';
 import { now } from '../foundation/clock.ts';
+import { PrinciplesError, stateDamaged } from '../foundation/errors.ts';
 import { getSetting } from '../settings/settings.ts';
 import type { Config, Paths } from '../store/config.ts';
-import type { Registry } from '../store/registry.ts';
+import type { Registry, ResolvedRecord } from '../store/registry.ts';
 import { ensureSession } from '../sessions/sessions.ts';
 
 export type ReviewKind = 'needed' | 'auto';
@@ -26,26 +27,30 @@ export interface JournalEntry {
 
 export const LEDGER_LEVEL = 'user';
 
-function pathOf(paths: Paths, tag: string): string {
+export function journalPath(paths: Paths, tag: string): string {
   return join(paths.journalDir, `${tag}.jsonl`);
 }
 
 export function readJournal(paths: Paths, tag: string): JournalEntry[] {
-  const p = pathOf(paths, tag);
+  const p = journalPath(paths, tag);
   if (!existsSync(p)) return [];
   const out: JournalEntry[] = [];
-  for (const line of readFileSync(p, 'utf8').split('\n')) {
-    if (line.trim() === '') continue;
-    try {
-      out.push(JSON.parse(line) as JournalEntry);
-    } catch {
-    }
-  }
+  readFileSync(p, 'utf8')
+    .split('\n')
+    .forEach((line, i) => {
+      if (line.trim() === '') return;
+      try {
+        out.push(JSON.parse(line) as JournalEntry);
+      } catch (e) {
+        if (!(e instanceof SyntaxError)) throw e;
+        throw stateDamaged(p, `line ${i + 1} does not parse`);
+      }
+    });
   return out;
 }
 
 export function writeJournal(paths: Paths, tag: string, entries: JournalEntry[]): void {
-  writeFileAtomic(pathOf(paths, tag), entries.map((e) => `${JSON.stringify(e)}\n`).join(''));
+  writeFileAtomic(journalPath(paths, tag), entries.map((e) => `${JSON.stringify(e)}\n`).join(''));
 }
 
 export function journalSessions(paths: Paths): string[] {
@@ -82,9 +87,8 @@ export function reviewFor(config: Pick<Config, 'profile' | 'settings'>, maturity
 
 export interface RecordResult {
   recorded: Array<{ id: string; maturity: string; review: ReviewKind }>;
-  skipped: Array<{ id: string; reason: string }>;
+  already_recorded: string[];
   auto_logged: number;
-  warnings: string[];
 }
 
 export function recordApplied(
@@ -95,38 +99,31 @@ export function recordApplied(
   ids: string[],
   where?: string,
 ): RecordResult {
+  const principles: ResolvedRecord[] = [];
+  const inactive: string[] = [];
+  for (const input of ids) {
+    const rec = registry.find(input);
+    if (rec === null || rec.kind !== 'principle' || rec.entity.status !== 'active') inactive.push(input);
+    else principles.push(rec);
+  }
+  if (inactive.length > 0) {
+    throw new PrinciplesError('E_NOT_FOUND', `Not active principles: ${inactive.join(', ')}`, {
+      hint: 'Cite only principle ids from the injected cards or principles list',
+    });
+  }
+
   const session = ensureSession(paths, tag);
   const existing = readJournal(paths, tag);
   const seen = new Set(existing.map((e) => e.id));
-  const result: RecordResult = { recorded: [], skipped: [], auto_logged: 0, warnings: [] };
+  const result: RecordResult = { recorded: [], already_recorded: [], auto_logged: 0 };
   const added: JournalEntry[] = [];
   const events: Array<{ at: string; session: string; id: string; mv: number; outcome: 'unchallenged' }> = [];
   const at = now();
 
-  const skip = (id: string, reason: string): void => {
-    result.skipped.push({ id, reason });
-    result.warnings.push(`${id}: ${reason}`);
-  };
-
-  for (const input of ids) {
-    let rec;
-    try {
-      rec = registry.get(input);
-    } catch {
-      skip(input, 'no such principle');
-      continue;
-    }
+  for (const rec of principles) {
     const id = String(rec.entity.id);
-    if (rec.kind !== 'principle') {
-      skip(id, 'not a principle');
-      continue;
-    }
-    if (rec.entity.status !== 'active' || !rec.valid) {
-      skip(id, `not an active principle (${String(rec.entity.status)})`);
-      continue;
-    }
     if (seen.has(id)) {
-      result.skipped.push({ id, reason: 'already recorded this session' });
+      result.already_recorded.push(id);
       continue;
     }
     seen.add(id);

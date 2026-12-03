@@ -54,7 +54,6 @@ test('put creates version 1, then updates to version 2', () => {
   const got = backend.get('principle', 'P-0000001')!;
   assert.equal(got.version, 2);
   assert.equal(got.entity.statement, 'Prefer tiny changes.');
-  assert.equal(got.valid, true);
   assert.equal(got.hash, r2.hash);
 });
 
@@ -113,8 +112,8 @@ test('terms and relations are stored and read back', () => {
   assert.equal(t.locator, 'terms/T-0000001--small-change.md');
   const r = backend.put({ kind: 'relation', entity: relation() }, null);
   assert.equal(r.locator, 'relations/R-0000001.md');
-  assert.equal(backend.get('term', 'T-0000001')!.valid, true);
-  assert.equal(backend.get('relation', 'R-0000001')!.valid, true);
+  assert.equal(backend.get('term', 'T-0000001')!.id, 'T-0000001');
+  assert.equal(backend.get('relation', 'R-0000001')!.id, 'R-0000001');
   assert.equal(backend.get('principle', 'T-0000001'), null);
 });
 
@@ -126,24 +125,24 @@ test('the body is kept across updates when none is passed', () => {
   assert.equal(backend.get('principle', 'P-0000001')!.body, 'Replaced.\n');
 });
 
-test('a hand-broken file comes back invalid with a line number', () => {
+test('a hand-broken file makes get and list throw E_STORE_INVARIANT, with the line number', () => {
   const path = join(store(), 'principles', 'P-0000009--broken.md');
   writeFileSync(path, '---\nid: P-0000009\nstatement: {oops: 1}\n---\nbody\n');
   const fresh = new FilesBackend({ root: store() });
-  const rec = fresh.get('principle', 'P-0000009')!;
-  assert.equal(rec.valid, false);
-  assert.equal(rec.errors[0]!.code, 'E_YAML');
-  assert.equal(rec.errors[0]!.line, 3);
-  assert.equal(fresh.list('principle').length, 1);
+  assert.throws(
+    () => fresh.get('principle', 'P-0000009'),
+    (e) => e instanceof PrinciplesError && e.code === 'E_STORE_INVARIANT' && /P-0000009--broken\.md/.test(e.message) && /line 3/.test(e.message),
+  );
+  assert.throws(() => fresh.list('principle'), (e) => e instanceof PrinciplesError && e.code === 'E_STORE_INVARIANT');
 });
 
-test('a file with valid YAML but a bad schema comes back invalid with field errors', () => {
+test('a file with valid YAML but a bad schema makes get throw E_STORE_INVARIANT, naming the first bad field', () => {
   const path = join(store(), 'principles', 'P-0000008--thin.md');
   writeFileSync(path, '---\nid: P-0000008\nversion: 3\n---\n');
-  const rec = new FilesBackend({ root: store() }).get('principle', 'P-0000008')!;
-  assert.equal(rec.valid, false);
-  assert.equal(rec.version, 3);
-  assert.ok(rec.errors.some((e) => e.field === 'statement'));
+  assert.throws(
+    () => new FilesBackend({ root: store() }).get('principle', 'P-0000008'),
+    (e) => e instanceof PrinciplesError && e.code === 'E_STORE_INVARIANT' && /schema: must be/.test(e.message),
+  );
 });
 
 test('list filters by status and tags_any', () => {

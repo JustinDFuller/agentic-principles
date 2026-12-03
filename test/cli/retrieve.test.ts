@@ -138,7 +138,6 @@ describe('index (CLI)', () => {
     const a = sb.commitPrinciple('Prefer small steps.');
     assert.equal(sb.run(['list']).env.data.count, 1);
     assert.equal(existsSync(cache), true);
-    assert.equal(JSON.parse(readFileSync(cache, 'utf8')).records.length, 1);
     const b = sb.commitPrinciple('Prefer clear names.');
     assert.deepEqual(sb.run(['list', '--fields', 'id']).env.data.records.map((r: any) => r.id).sort(), [a, b].sort());
     assert.equal(sb.run(['doctor']).env.data.healthy, true);

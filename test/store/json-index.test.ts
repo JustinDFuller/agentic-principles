@@ -39,26 +39,26 @@ describe('json-index backend', () => {
 
   it('rebuild stores records with the fingerprint, atomically', () => {
     registry.write('principle', principle({ id: pid(1) }), null);
-    index.rebuild(primary.list('principle'), 'fp1');
+    index.rebuild(primary.scan('principle'), 'fp1');
     assert.equal(index.indexedFingerprint(), 'fp1');
     const file = JSON.parse(readFileSync(indexPath(), 'utf8'));
-    assert.deepEqual(Object.keys(file).sort(), ['built_at', 'fingerprint', 'records']);
     assert.equal(file.built_at, FAKE_NOW);
     assert.equal(new JsonIndexBackend({ path: indexPath(), scope: { level: 'user', key: 'local' } }).get('principle', pid(1))!.entity.id, pid(1));
   });
 
-  it('a damaged cache file counts as no cache', () => {
+  it('a damaged cache file is an invariant violation, not an empty cache', () => {
     registry.write('principle', principle({ id: pid(1) }), null);
-    index.rebuild(primary.list('principle'), 'fp1');
+    index.rebuild(primary.scan('principle'), 'fp1');
     writeFileSync(indexPath(), '{not json');
-    assert.equal(new JsonIndexBackend({ path: indexPath(), scope: { level: 'user', key: 'local' } }).indexedFingerprint(), null);
+    const damaged = new JsonIndexBackend({ path: indexPath(), scope: { level: 'user', key: 'local' } });
+    assert.throws(() => damaged.indexedFingerprint(), (e) => e instanceof PrinciplesError && e.code === 'E_STORE_INVARIANT');
   });
 });
 
 describe('registry with an index', () => {
   it('the first list reads the primary and builds the index; the next is served from the index', () => {
     registry.write('principle', principle({ id: pid(1) }), null);
-    const list = mock.method(primary, 'list');
+    const list = mock.method(primary, 'scan');
     assert.equal(existsSync(indexPath()), false);
     assert.deepEqual(registry.list('principle').map((r) => r.entity.id), [pid(1)]);
     assert.ok(list.mock.callCount() > 0);
@@ -79,7 +79,7 @@ describe('registry with an index', () => {
   it('a write makes the index stale, and the next list reads the primary and rebuilds', () => {
     registry.write('principle', principle({ id: pid(1) }), null);
     registry.list('principle');
-    const list = mock.method(primary, 'list');
+    const list = mock.method(primary, 'scan');
     registry.write('principle', principle({ id: pid(2), slug: 'two' }), null);
     assert.notEqual(index.indexedFingerprint(), primary.fingerprint());
     assert.deepEqual(registry.list('principle').map((r) => r.entity.id), [pid(1), pid(2)]);
@@ -102,12 +102,12 @@ describe('registry with an index', () => {
     assert.equal(fresh.list('principle')[0]!.entity.statement, 'Prefer something else entirely.');
   });
 
-  it('a rebuild failure never fails the read', () => {
+  it('a rebuild failure is E_INDEX, and names the file to delete', () => {
     registry.write('principle', principle({ id: pid(1) }), null);
     mock.method(index, 'rebuild', () => {
-      throw new Error('disk full');
+      throw new PrinciplesError('E_INDEX', 'Could not read or write the index', {});
     });
-    assert.deepEqual(registry.list('principle').map((r) => r.entity.id), [pid(1)]);
+    assert.throws(() => registry.list('principle'), (e) => e instanceof PrinciplesError && e.code === 'E_INDEX');
   });
 
   it('filters behave the same through the index', () => {

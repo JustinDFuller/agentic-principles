@@ -1,3 +1,4 @@
+import { openStore } from '../../cli/common.ts';
 import { openDrafts } from '../../drafts/drafts.ts';
 import { pendingEntries } from '../../checkpoints/journal.ts';
 import { renderNotSetUpNotice, renderPendingNotice, renderProtocolCard, renderUnattendedNotice } from '../../vocabulary/protocol-card.ts';
@@ -5,7 +6,7 @@ import { attendedFromEnv, startSession, type SessionSource } from '../../session
 import { getSetting } from '../../settings/settings.ts';
 import { MESSAGES } from '../../vocabulary/vocabulary.ts';
 import { renderIndex } from '../../cli/commands/read.ts';
-import { cliPath, hookJson, isInitialized, openStoreFor, protocolPath, type HookCtx } from './common.ts';
+import { cliPath, hookJson, isInitialized, protocolPath, type HookCtx } from './common.ts';
 
 const SOURCES: readonly string[] = ['startup', 'resume', 'clear', 'compact'];
 
@@ -19,7 +20,7 @@ export function sessionStart({ input, paths, tag }: HookCtx): string | undefined
     return hookJson({ systemMessage: MESSAGES.notSetUp, hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: renderNotSetUpNotice() } });
   }
 
-  const { config, registry } = openStoreFor(paths);
+  const { config, registry } = openStore(paths);
   const max = Number(getSetting(config, 'inject.session_start_max_chars'));
   const card = renderProtocolCard({ cli: cliPath(), session: tag, protocolPath: protocolPath(), newSkill: 'principles:new', legend: '/principles:legend' });
 
@@ -29,7 +30,7 @@ export function sessionStart({ input, paths, tag }: HookCtx): string | undefined
 
   const notice = attended ? '' : renderUnattendedNotice();
   const join = (index: string): string => [card, notice, index, pending].filter((p) => p !== '').join('\n\n');
-  const active = registry.list('principle').filter((r) => r.valid && r.entity.status === 'active').map((r) => r.entity);
+  const active = registry.list('principle').filter((r) => r.entity.status === 'active').map((r) => r.entity);
   let index = '';
   if (active.length > 0) {
     const budget = Math.min(Number(getSetting(config, 'inject.index_max_chars')), max - card.length - notice.length - pending.length - 200);

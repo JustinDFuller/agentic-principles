@@ -69,10 +69,6 @@ export function renderStopCheckpointReason(ids: string[], cli: string, tag: stri
   return `You applied ${ids.join(', ')} this turn. End your reply with this principle checkpoint, pasted verbatim in a code block, then ask the user to choose: ${options.map((o) => `"${o}"`).join(', ')} (principles:checkpoint skill). If the user is not here to answer, still paste it and list the options.\n\n${checkpointText}`;
 }
 
-export function renderStopCheckpointFallbackReason(ids: string[], cli: string, tag: string): string {
-  return `You applied ${ids.join(', ')} this turn. Run: ${cli} checkpoint show --session ${tag}, paste data.text, and ask with data.options (principles:checkpoint skill).`;
-}
-
 export const PRE_COMPACT_MAX_CHARS = 1000;
 
 export function renderPreCompactInstructions(tag: string, citedIds: string[], draftTokens: string[], conflicts: Array<[string, string]>): string {

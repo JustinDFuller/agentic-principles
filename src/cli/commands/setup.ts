@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { FilesBackend } from '../../store/backends/files.ts';
+import { FilesBackend, SOURCE_FILE } from '../../store/backends/files.ts';
 import { now } from '../../foundation/clock.ts';
 import { abbreviateHome, expandHome, loadConfig, openRegistry, resolvePaths, writeConfig, CONFIG_SCHEMA, type Config } from '../../store/config.ts';
+import { checkStoreInvariants } from '../../store/invariants.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { RECORD_KINDS } from '../../records/ids.ts';
 import { openDrafts } from '../../drafts/drafts.ts';
@@ -19,6 +20,12 @@ export function init(args: string[]): CommandResult {
       hint: 'Use principles status to see the current setup',
     });
   }
+  if (flag(values, 'git')) {
+    const probe = spawnSync('git', ['--version'], { encoding: 'utf8' });
+    if (probe.error !== undefined || probe.status !== 0) {
+      throw new PrinciplesError('E_USAGE', 'git is not installed or not on PATH; run init without --git');
+    }
+  }
   const key = str(values, 'scope-key') ?? 'local';
   const store = resolve(expandHome(str(values, 'store') ?? join(paths.home, 'store')));
   const warnings: string[] = [];
@@ -30,8 +37,10 @@ export function init(args: string[]): CommandResult {
   if (flag(values, 'git')) {
     mkdirSync(store, { recursive: true });
     const r = spawnSync('git', ['init', '-q'], { cwd: store, encoding: 'utf8' });
-    if (r.error !== undefined || r.status !== 0) warnings.push(`git init failed (${r.error?.message ?? r.stderr.trim()}); the store works without it`);
-    else git = true;
+    if (r.error !== undefined || r.status !== 0) {
+      throw new PrinciplesError('E_USAGE', `git init failed in ${store}: ${r.error?.message ?? r.stderr.trim()}`);
+    }
+    git = true;
   }
 
   const config: Config = {
@@ -72,23 +81,25 @@ export function status(args: string[]): CommandResult {
   }
   const config = loadConfig(paths);
   const registry = openRegistry(config);
+  const violations = checkStoreInvariants(registry);
+  const storeOk = violations.length === 0;
   const sources = config.sources.map((s) => {
     const path = expandHome(s.path);
-    let storeId: string | null = null;
-    try {
-      storeId = new FilesBackend({ root: path, role: s.role }).describe().store_id;
-    } catch {
-    }
+    const sourceMissing = violations.some((v) => v.source === s.name && v.code === 'MISSING_SOURCE');
+    const storeId = existsSync(join(path, SOURCE_FILE)) && !sourceMissing ? new FilesBackend({ root: path, role: s.role }).describe().store_id : null;
     return { name: s.name, role: s.role, scope: s.scope, path, exists: existsSync(path), store_id: storeId };
   });
-  const counts: Record<string, Record<string, number>> = {};
-  for (const kind of RECORD_KINDS) {
-    const byStatus: Record<string, number> = {};
-    for (const r of registry.list(kind)) {
-      const st = typeof r.entity.status === 'string' ? r.entity.status : 'recorded';
-      byStatus[st] = (byStatus[st] ?? 0) + 1;
+  let counts: Record<string, Record<string, number>> | null = null;
+  if (storeOk) {
+    counts = {};
+    for (const kind of RECORD_KINDS) {
+      const byStatus: Record<string, number> = {};
+      for (const r of registry.list(kind)) {
+        const st = typeof r.entity.status === 'string' ? r.entity.status : 'recorded';
+        byStatus[st] = (byStatus[st] ?? 0) + 1;
+      }
+      counts[kind] = byStatus;
     }
-    counts[kind] = byStatus;
   }
   const invalid = new Set(
     scanAll(config, false).issues.filter((i) => i.severity === 'error' && (i.code === 'E_YAML' || i.code === 'E_INVALID')).map((i) => `${i.source}\t${i.locator}`),
@@ -104,7 +115,9 @@ export function status(args: string[]): CommandResult {
       counts,
       drafts_open: openDrafts(paths).length,
       invalid_records: invalid.size,
+      store_ok: storeOk,
+      violations: violations.length,
     },
-    next: invalid.size > 0 ? ['Run principles doctor to see which records are broken'] : [],
+    next: storeOk ? [] : ['Run principles doctor to see every problem and fix what it can'],
   };
 }

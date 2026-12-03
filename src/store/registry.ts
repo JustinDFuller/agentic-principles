@@ -1,6 +1,6 @@
 import { FilesBackend } from './backends/files.ts';
-import { JsonIndexBackend, filterRecords } from './backends/json-index.ts';
-import type { Backend, LedgerEvent, ListFilter, PutResult, SourceRole, StoredRecord } from './backends/backend.ts';
+import { JsonIndexBackend } from './backends/json-index.ts';
+import type { Backend, LedgerEvent, ListFilter, PutResult, ScannedFile, SourceRole, StoredRecord } from './backends/backend.ts';
 import { PrinciplesError } from '../foundation/errors.ts';
 import { PREFIXES, RECORD_KINDS, didYouMean, generateId, normalizeId, recordKindOfId, type IdKind, type RecordKind } from '../records/ids.ts';
 import type { Scope, ScopeLevel } from '../records/schema.ts';
@@ -40,9 +40,13 @@ function asMap(v: unknown): YamlMap | undefined {
   return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as YamlMap) : undefined;
 }
 
-function lineageKey(rec: StoredRecord): string {
+export function lineageKey(rec: StoredRecord): string {
   const origin = asMap(rec.entity.provenance)?.origin_store;
   return JSON.stringify([origin ?? null, rec.entity.created_at ?? null]);
+}
+
+export function allScans(backend: Backend): ScannedFile[] {
+  return RECORD_KINDS.flatMap((k) => backend.scan(k));
 }
 
 export class Registry {
@@ -70,12 +74,12 @@ export class Registry {
     return this.sources.map((s) => s.config.name);
   }
 
-  private indexFor(source: RegistrySource): { source: RegistrySource; index: JsonIndexBackend } | null {
+  indexFor(source: RegistrySource): { source: RegistrySource; index: JsonIndexBackend } | null {
     const found = this.sources.find((s) => s.config.role === 'index' && s.config.indexes === source.config.name);
     return found !== undefined && found.backend instanceof JsonIndexBackend ? { source: found, index: found.backend } : null;
   }
 
-  private fingerprintOf(source: RegistrySource): string {
+  fingerprintOf(source: RegistrySource): string {
     let fp = this.fingerprints.get(source);
     if (fp === undefined) {
       fp = source.backend.fingerprint();
@@ -87,19 +91,9 @@ export class Registry {
   private recordsFrom(source: RegistrySource, kind: RecordKind, filter?: ListFilter): StoredRecord[] {
     const idx = this.indexFor(source);
     if (idx === null) return source.backend.list(kind, filter);
-    let fp: string;
-    try {
-      fp = this.fingerprintOf(source);
-      if (idx.index.indexedFingerprint() === fp) return idx.index.list(kind, filter);
-    } catch {
-      return source.backend.list(kind, filter);
-    }
-    const all = RECORD_KINDS.flatMap((k) => source.backend.list(k));
-    try {
-      idx.index.rebuild(all, fp);
-    } catch {
-    }
-    return filterRecords(all, kind, filter);
+    const fp = this.fingerprintOf(source);
+    if (idx.index.indexedFingerprint() !== fp) idx.index.rebuild(allScans(source.backend), fp);
+    return idx.index.list(kind, filter);
   }
 
   rebuildIndexes(): Array<{ index: string; indexes: string; records: number; path: string }> {
@@ -108,15 +102,15 @@ export class Registry {
       const idx = this.indexFor(source);
       if (idx === null) continue;
       const fp = source.backend.fingerprint();
-      const all = RECORD_KINDS.flatMap((k) => source.backend.list(k));
-      idx.index.rebuild(all, fp);
+      const files = allScans(source.backend);
+      idx.index.rebuild(files, fp);
       this.fingerprints.set(source, fp);
-      out.push({ index: idx.source.config.name, indexes: source.config.name, records: all.length, path: idx.index.path });
+      out.push({ index: idx.source.config.name, indexes: source.config.name, records: files.filter((f) => f.record !== null).length, path: idx.index.path });
     }
     return out;
   }
 
-  private readable(): RegistrySource[] {
+  readable(): RegistrySource[] {
     return this.sources.filter((s) => s.config.role !== 'index');
   }
 
@@ -144,9 +138,7 @@ export class Registry {
 
   private knownIds(): string[] {
     const ids = new Set<string>();
-    for (const s of this.readable()) {
-      for (const k of RECORD_KINDS) for (const r of s.backend.list(k)) if (typeof r.entity.id === 'string') ids.add(r.entity.id);
-    }
+    for (const s of this.readable()) for (const k of RECORD_KINDS) for (const r of s.backend.list(k)) ids.add(r.id);
     return [...ids];
   }
 
@@ -157,21 +149,8 @@ export class Registry {
   }
 
   private resolveHits(id: string, kind: RecordKind, hits: Hit[]): ResolvedRecord {
-    const valid = hits.filter((h) => h.record.valid);
-    const candidates = valid.length > 0 ? valid : hits;
-
-    if (valid.length > 1) {
-      const first = lineageKey(valid[0]!.record);
-      if (valid.some((h) => lineageKey(h.record) !== first)) {
-        throw new PrinciplesError('E_COLLISION', `${id} refers to different records in different sources`, {
-          hint: 'Two unrelated records share this id; resolve it with doctor',
-          details: { id, sources: valid.map((h) => h.source.config.name) },
-        });
-      }
-    }
-
-    const live = candidates.filter((h) => h.record.entity.status !== 'moved');
-    const pool = live.length > 0 ? live : candidates;
+    const live = hits.filter((h) => h.record.entity.status !== 'moved');
+    const pool = live.length > 0 ? live : hits;
 
     const rank = (h: Hit): [number, number] => [h.source.config.role === 'primary' ? 1 : 0, h.record.version];
     const winner = pool.reduce((best, h) => {
@@ -187,9 +166,6 @@ export class Registry {
           `divergent: ${h.source.config.name} has version ${h.record.version}, ${winner.source.config.name} has ${winner.record.version}`,
         );
       }
-    }
-    if (!winner.record.valid) {
-      warnings.push(`invalid: ${winner.record.errors[0]?.message ?? 'record failed validation'}`);
     }
 
     const scope = asMap(winner.record.entity.scope);
@@ -216,14 +192,14 @@ export class Registry {
     return this.resolveHits(id, kind, hits);
   }
 
-  get(idInput: string, opts: { followMerges?: boolean } = {}): ResolvedRecord {
+  find(idInput: string, opts: { followMerges?: boolean } = {}): ResolvedRecord | null {
     const followMerges = opts.followMerges ?? true;
     const normalized = normalizeId(idInput);
     const kind = normalized === null ? null : recordKindOfId(normalized);
-    if (normalized === null || kind === null) throw this.notFound(idInput);
+    if (normalized === null || kind === null) return null;
 
     const first = this.lookup(normalized, kind);
-    if (first === null) throw this.notFound(idInput);
+    if (first === null) return null;
     let current: ResolvedRecord = first;
 
     const chain: string[] = [];
@@ -240,7 +216,7 @@ export class Registry {
       }
       const nextKind = recordKindOfId(nextId);
       const next: ResolvedRecord | null = nextKind === null ? null : this.lookup(nextId, nextKind);
-      if (next === null) throw this.notFound(nextId);
+      if (next === null) return null;
       chain.push(currentId);
       seen.add(nextId);
       current = next;
@@ -249,36 +225,24 @@ export class Registry {
     return current;
   }
 
+  get(idInput: string, opts: { followMerges?: boolean } = {}): ResolvedRecord {
+    const found = this.find(idInput, opts);
+    if (found === null) throw this.notFound(idInput);
+    return found;
+  }
+
   list(kind: RecordKind, filter?: ListFilter): ResolvedRecord[] {
     const byId = new Map<string, Hit[]>();
     for (const source of this.readable()) {
       for (const record of this.recordsFrom(source, kind, filter)) {
-        const id = record.entity.id;
-        if (typeof id !== 'string') continue;
-        const hits = byId.get(id) ?? [];
+        const hits = byId.get(record.id) ?? [];
         hits.push({ source, record });
-        byId.set(id, hits);
+        byId.set(record.id, hits);
       }
     }
     return [...byId.entries()]
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([id, hits]) => {
-        try {
-          return this.resolveHits(id, kind, hits);
-        } catch (e) {
-          if (!(e instanceof PrinciplesError && e.code === 'E_COLLISION')) throw e;
-          const hit = hits.find((h) => h.source.config.role === 'primary') ?? hits[0]!;
-          return {
-            ...hit.record,
-            kind,
-            valid: false,
-            source: hit.source.config.name,
-            scope: { level: hit.source.config.scope.level, key: String(hit.source.config.scope.key ?? '') },
-            forwarded_from: [],
-            warnings: [`collision: ${e.message}`],
-          };
-        }
-      });
+      .map(([id, hits]) => this.resolveHits(id, kind, hits));
   }
 
   write(kind: RecordKind, entity: YamlMap, expectedVersion: number | null, body?: string): PutResult & { source: string } {

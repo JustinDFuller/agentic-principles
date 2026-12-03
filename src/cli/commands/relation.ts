@@ -17,7 +17,7 @@ function endpoint(registry: Registry, raw: unknown, field: 'from' | 'to'): { id:
     throw new PrinciplesError('E_INVALID', `${field} must be a principle id like P-XXXXXXX`, { field });
   }
   const rec = registry.get(id, { followMerges: false });
-  if (!rec.valid || rec.kind !== 'principle' || rec.entity.status !== 'active') {
+  if (rec.kind !== 'principle' || rec.entity.status !== 'active') {
     throw new PrinciplesError('E_INVALID', `${field} ${id} must be an active principle`, { field });
   }
   return { id, meaning_version: Number(rec.entity.meaning_version) };

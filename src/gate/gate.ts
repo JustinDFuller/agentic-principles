@@ -75,7 +75,7 @@ export function runGate(registry: Registry, config: Config, input: GateInput, pa
 
   const words = new Set(tokens(input.text));
   for (const c of registry.list('case')) {
-    if (!c.valid || c.entity.outcome !== 'rejected') continue;
+    if (c.entity.outcome !== 'rejected') continue;
     const decision = String(c.entity.decision ?? '');
     const situation = String(c.entity.situation ?? '');
     if (jaccard(words, new Set(tokens(decision))) >= REJECTED_SIMILARITY || jaccard(words, new Set(tokens(situation))) >= REJECTED_SIMILARITY) {

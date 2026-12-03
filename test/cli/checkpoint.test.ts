@@ -31,13 +31,16 @@ describe('journal, checkpoint and maturity (CLI)', () => {
   };
 
   it('journal record reads cited ids from stdin and reports what it recorded', () => {
-    const r = sb.run(['journal', 'record', '--session', S1, '--where', 'src/a.ts'], `Done. Applying ${w}: "x". Also [${t}] and [${t}] again, and [P-0000000].`);
+    record(S1, t);
+    const r = sb.run(['journal', 'record', '--session', S1, '--where', 'src/a.ts'], `Done. Applying ${w}: "x". Also [${t}].`);
     assert.equal(r.status, 0, r.stdout);
-    assert.deepEqual(r.env.data.recorded.map((x: any) => [x.id, x.review]), [[w, 'needed'], [t, 'needed']]);
-    assert.equal(r.env.data.skipped.length, 1);
-    assert.equal(r.env.warnings.length, 1);
+    assert.deepEqual(r.env.data.recorded.map((x: any) => [x.id, x.review]), [[w, 'needed']]);
+    assert.deepEqual(r.env.data.already_recorded, [t]);
     assert.equal(r.env.data.auto_logged, 0);
-    assert.equal(readJournal(sb.paths(), S1)[0]!.where, 'src/a.ts');
+    const unknown = sb.run(['journal', 'record', '--session', S1, 'P-ZZZZZZZ']);
+    assert.equal(unknown.status, 3);
+    assert.equal(unknown.env.errors[0]!.code, 'E_NOT_FOUND');
+    assert.equal(readJournal(sb.paths(), S1).find((e) => e.id === w)!.where, 'src/a.ts');
     assert.equal(sb.run(['journal', 'record', S1]).env.errors[0]!.code, 'E_USAGE');
   });
 
