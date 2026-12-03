@@ -1,6 +1,6 @@
 import { PrinciplesError } from '../foundation/errors.ts';
 import type { Registry } from '../store/registry.ts';
-import { CONFLICT_NEXT, CONFLICT_REASONS, MARKERS } from '../vocabulary/vocabulary.ts';
+import { CONFLICT_NEXT, CONFLICT_REASONS, MARKERS, flat } from '../vocabulary/vocabulary.ts';
 import type { YamlMap } from '../foundation/yaml.ts';
 import { staleEndpoints, type StaleEndpoint } from './stale.ts';
 
@@ -156,6 +156,7 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
     }
     return c;
   };
+  const activeOf = (id: string): boolean => registry.get(id).entity.status === 'active';
   const edges: Edge[] = registry
     .list('relation')
     .filter((r) => r.entity.status === 'active')
@@ -166,7 +167,8 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
       to: canon(String(map(r.entity.to).id)),
       when: map(r.entity.when),
       stale: staleEndpoints(registry, r.entity),
-    }));
+    }))
+    .filter((e) => activeOf(e.from) && activeOf(e.to));
 
   const precedents = (): Precedent[] =>
     registry
@@ -177,7 +179,7 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
       })
       .sort((x, y) => String(y.entity.at).localeCompare(String(x.entity.at)) || String(y.entity.id).localeCompare(String(x.entity.id)))
       .slice(0, 3)
-      .map((c) => ({ id: String(c.entity.id), situation: String(c.entity.situation ?? ''), decision: String(c.entity.decision ?? ''), outcome: String(c.entity.outcome ?? '') }));
+      .map((c) => ({ id: String(c.entity.id), situation: flat(String(c.entity.situation ?? '')), decision: flat(String(c.entity.decision ?? '')), outcome: String(c.entity.outcome ?? '') }));
 
   const resolved = (winner: string, via: string[], derived: boolean, judgment: string[]): ResolveResult => {
     const loser = winner === A ? B : A;
@@ -222,7 +224,7 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
   if (ab !== null) return resolved(A, ab, true, []);
   if (ba !== null) return resolved(B, ba, true, []);
 
-  const refines = edges.filter((e) => e.type === 'refines' && e.stale.length === 0);
+  const refines = edges.filter((e) => e.type === 'refines' && e.stale.length === 0 && evalWhen(e.when, ctx) === 'true');
   const metas = registry
     .list('principle')
     .filter((r) => r.entity.status === 'active' && r.entity.kind === 'meta' && typeof map(r.entity.resolver).type === 'string')
@@ -263,7 +265,7 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
   };
 
   const metaIds = new Set(metas.map((m) => String(m.id)));
-  const metaEdges = edges.filter((e) => e.type === 'precedes' && e.stale.length === 0 && metaIds.has(e.from) && metaIds.has(e.to) && evalWhen(e.when, ctx) !== 'false');
+  const metaEdges = edges.filter((e) => e.type === 'precedes' && e.stale.length === 0 && metaIds.has(e.from) && metaIds.has(e.to) && evalWhen(e.when, ctx) === 'true');
   const tiers: YamlMap[][] = [];
   let remaining = [...metas].sort((x, y) => String(x.id).localeCompare(String(y.id)));
   while (remaining.length > 0) {

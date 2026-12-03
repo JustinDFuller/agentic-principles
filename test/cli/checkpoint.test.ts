@@ -234,7 +234,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     const show = sb.run(['checkpoint', 'show', '--session', S2]);
     assert.equal(show.env.data.entries.length, 3);
     assert.match(show.env.data.text, /^Principle checkpoint — since your last review\n/);
-    assert.match(show.env.data.text, /\n  Held from earlier sessions: 2 entries\nCheckpoint [0-9a-f]{12}$/);
+    assert.match(show.env.data.text, /\n  2 of these are held from earlier sessions\nCheckpoint [0-9a-f]{12}$/);
     const c = sb.run(['checkpoint', 'commit', '--session', S2, '--checkpoint', cp(S2), '--approved']);
     assert.equal(c.env.data.confirmed, 3);
     assert.equal(sb.run(['pending']).env.data.held_count, 0);
@@ -352,17 +352,41 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.deepEqual(sb.run(['pending']).env.data.held_ids, [w]);
   });
 
-  it('a semantic revise of a shown principle changes the checkpoint id, and the old id is refused', () => {
+  it('after a semantic revise of a shown principle, the checkpoint still shows the cited statement, keeps its id, and commits', () => {
     record(S1, w);
-    const old = cp(S1);
+    const shown = showData(S1);
     const version = sb.run(['show', w]).env.data.version;
     const rev = sb.run(['principle', 'revise', w, '--expected-version', String(version)], 'statement: Prefer deleting dead code, after a review.\n');
     assert.equal(rev.status, 0, rev.stdout);
     assert.equal(sb.run(['commit', rev.env.data.token, '--approved']).status, 0);
-    assert.notEqual(cp(S1), old);
-    const c = sb.run(['checkpoint', 'commit', '--session', S1, '--checkpoint', old, '--approved']);
-    assert.equal(c.env.errors[0]!.code, 'E_VERSION_CONFLICT');
-    assert.equal(sb.ledger().length, 0);
+    const after = showData(S1);
+    assert.equal(after.checkpoint_id, shown.checkpoint_id);
+    assert.ok(after.text.includes(WORKSHOP));
+    assert.ok(!after.text.includes('after a review'));
+    const c = sb.run(['checkpoint', 'commit', '--session', S1, '--checkpoint', shown.checkpoint_id, '--approved']);
+    assert.equal(c.status, 0, c.stdout);
+  });
+
+  it('the checkpoint shows the statement that was cited, not a later revision of it', () => {
+    record(S1, w);
+    const version = sb.run(['show', w]).env.data.version;
+    const rev = sb.run(['principle', 'revise', w, '--expected-version', String(version)], 'statement: Prefer deleting dead code, after a review.\n');
+    assert.equal(rev.status, 0, rev.stdout);
+    assert.equal(sb.run(['commit', rev.env.data.token, '--approved']).status, 0);
+    const text = showData(S1).text;
+    assert.ok(text.includes(WORKSHOP));
+    assert.ok(!text.includes('after a review'));
+  });
+
+  it('a journal line without a statement makes checkpoint show fail with E_STATE_DAMAGED', () => {
+    record(S1, w);
+    const file = join(sb.state, 'journal', `${S1}.jsonl`);
+    const line = JSON.parse(readFileSync(file, 'utf8').trim()) as Record<string, unknown>;
+    delete line.statement;
+    writeFileSync(file, `${JSON.stringify(line)}\n`);
+    const r = sb.run(['checkpoint', 'show', '--session', S1]);
+    assert.equal(r.status, 2);
+    assert.equal(r.env.errors[0]!.code, 'E_STATE_DAMAGED');
   });
 
   it('an empty checkpoint and one with only a promotion have different ids', () => {

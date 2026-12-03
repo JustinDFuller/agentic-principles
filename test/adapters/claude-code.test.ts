@@ -134,6 +134,15 @@ describe('claude-code hooks', () => {
       assert.match(r.json.systemMessage, /principles doctor/);
     });
 
+    it('a hook error whose text spans lines is a single-line systemMessage', () => {
+      setup();
+      writeFileSync(join(sb.store, 'principles', 'P-0000009--bro\nken.md'), '---\nid: P-0000009\nstatement: {oops: 1}\n---\n');
+      const r = hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' });
+      assert.equal(r.status, 0);
+      assert.match(r.json.systemMessage, /^agentic-principles: the prompt hook stopped: .*principles doctor/);
+      assert.ok(!r.json.systemMessage.includes('\n'));
+    });
+
     it('a damaged session file names internal bookkeeping in the systemMessage', () => {
       setup();
       start();
@@ -283,6 +292,7 @@ describe('claude-code hooks', () => {
   describe('stop', () => {
     const stop = (message: string, extra: Record<string, unknown> = {}) => hook('stop', { session_id: SID, stop_hook_active: false, last_assistant_message: message, ...extra });
     const showId = (): string => sb.run(['checkpoint', 'show', '--session', TAG]).env.data.checkpoint_id as string;
+    const showText = (): string => sb.run(['checkpoint', 'show', '--session', TAG]).env.data.text as string;
 
     it('records a citation; a workshop citation without the marker blocks', () => {
       const id = setup();
@@ -297,9 +307,17 @@ describe('claude-code hooks', () => {
     it('does not block with the checkpoint id line, or when stop_hook_active', () => {
       const id = setup();
       assert.equal(stop(`Applying ${id}: "x"`).json.decision, 'block');
-      const cpId = showId();
-      assert.equal(stop(`Applying ${id}: "x"\nCheckpoint ${cpId}`).stdout, '');
+      assert.equal(stop(`Applying ${id}: "x"\n${showText()}`).stdout, '');
       assert.equal(stop(`Applying ${id}: "x"`, { stop_hook_active: true }).stdout, '');
+    });
+
+    it('the checkpoint counts as shown only with its id line and every cited statement', () => {
+      const id = setup();
+      stop(`Applying ${id}: "${STATEMENT}"`);
+      const cpId = showId();
+      assert.equal(stop(`Checkpoint ${cpId}`).json.decision, 'block');
+      assert.equal(stop(`I did not show Checkpoint ${cpId}.\nApplying ${id}: "${STATEMENT}"`).json.decision, 'block');
+      assert.equal(stop(`Applying ${id}: "${STATEMENT}"\nCheckpoint ${cpId}`).stdout, '');
     });
 
     it('blocks on an undisplayed draft, not on a displayed one', () => {
@@ -345,7 +363,8 @@ describe('claude-code hooks', () => {
       assert.equal(stop(`Applying ${id}: "${STATEMENT}"`).json.decision, 'block');
       assert.equal(stop('Principle checkpoint is skipped').json.decision, 'block');
       assert.equal(stop(`Principle checkpoint — this turn\n  Applied  ${id}  (workshop)`).json.decision, 'block');
-      assert.equal(stop(`Principle checkpoint — this turn\n  Applied  ${id}  (workshop)\nCheckpoint ${showId()}`).stdout, '');
+      assert.equal(stop(`Principle checkpoint — this turn\n  Applied  ${id}  (workshop)\nCheckpoint ${showId()}`).json.decision, 'block');
+      assert.equal(stop(showText()).stdout, '');
     });
 
     it('after defer for one checkpoint, a new citation makes a new checkpoint, and that one blocks', () => {

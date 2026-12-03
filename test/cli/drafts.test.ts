@@ -195,4 +195,15 @@ describe('draft and commit', () => {
     const r = sb.run(['principle', 'revise', id, '--expected-version', String(version)], 'statement: Prefer keeping tests next to the code they cover.\n');
     assert.ok(r.env.next.includes(GATE_NEXT.confirm.two_step), r.stdout);
   });
+
+  it('confirm.mode=two_step: term and case drafts carry the two-step line and no single-step commit line', () => {
+    assert.equal(sb.run(['settings', 'set', 'confirm.mode', 'two_step']).status, 0);
+    const term = sb.run(['term', 'draft'], 'term: review\ndefinition: A pass over a change before it merges.\n');
+    const kase = sb.run(['case', 'draft', '--session', 'S-0000001'], 'situation: User was asked to adopt a rule about commit message length.\ndecision: Always limit commit messages to 50 characters.\noutcome: rejected\n');
+    for (const r of [term, kase]) {
+      assert.equal(r.status, 0, r.stdout);
+      assert.ok(r.env.next.includes(GATE_NEXT.confirm.two_step), r.stdout);
+      assert.ok(!r.env.next.some((line) => line.includes('then run: principles commit')), r.stdout);
+    }
+  });
 });

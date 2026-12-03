@@ -31,6 +31,7 @@ const RETRY_MS = 50;
 
 export const LOCK_IGNORE_PATTERN = '.principles.lock*';
 export const STALE_AFTER_MS = 10 * 60 * 1000;
+const BREAK_STALE_AFTER_MS = 10 * 1000;
 
 let deadlineMs = DEFAULT_DEADLINE_MS;
 const heldHere = new Set<string>();
@@ -67,10 +68,10 @@ function pidAlive(pid: number): boolean {
   }
 }
 
-function isStale(seen: Seen): boolean {
+function isStale(seen: Seen, maxAgeMs: number): boolean {
   const holder = parseHolder(seen.content);
   if (holder === null) return true;
-  if (Date.now() - seen.mtimeMs > STALE_AFTER_MS) return true;
+  if (Date.now() - seen.mtimeMs > maxAgeMs) return true;
   return holder.host === hostname() && !pidAlive(holder.pid);
 }
 
@@ -138,24 +139,40 @@ function release(path: string, token: string): void {
   }
 }
 
-function breakStale(path: string, stale: string, deadline: number, what: string): void {
-  const brk = `${path}.break`;
-  const token = acquire(brk, deadline, false, what);
-  try {
-    const current = observe(path);
-    if (current !== null && current.content === stale && isStale(current)) unlinkIfPresent(path);
-  } finally {
-    release(brk, token);
-  }
-}
-
-function acquire(path: string, deadline: number, breakable: boolean, what: string): string {
+function acquireBreak(path: string, deadline: number, what: string): string {
   const nonce = randomBytes(8).toString('hex');
   const token = `${hostname()}:${process.pid}:${nonce}:${new Date().toISOString()}`;
   for (;;) {
     if (linkExclusive(path, token, nonce)) return token;
     const seen = observe(path);
-    if (seen !== null && breakable && isStale(seen)) breakStale(path, seen.content, deadline, what);
+    if (seen !== null && isStale(seen, BREAK_STALE_AFTER_MS)) {
+      const again = observe(path);
+      if (again !== null && again.content === seen.content) unlinkIfPresent(path);
+      continue;
+    }
+    if (seen !== null) sleep(RETRY_MS);
+    if (Date.now() >= deadline) throw lockedError(what, path, seen);
+  }
+}
+
+function breakStale(path: string, stale: string, deadline: number, what: string): void {
+  const brk = `${path}.break`;
+  const token = acquireBreak(brk, deadline, what);
+  try {
+    const current = observe(path);
+    if (current !== null && current.content === stale && isStale(current, STALE_AFTER_MS)) unlinkIfPresent(path);
+  } finally {
+    release(brk, token);
+  }
+}
+
+function acquire(path: string, deadline: number, what: string): string {
+  const nonce = randomBytes(8).toString('hex');
+  const token = `${hostname()}:${process.pid}:${nonce}:${new Date().toISOString()}`;
+  for (;;) {
+    if (linkExclusive(path, token, nonce)) return token;
+    const seen = observe(path);
+    if (seen !== null && isStale(seen, STALE_AFTER_MS)) breakStale(path, seen.content, deadline, what);
     else if (seen !== null) sleep(RETRY_MS);
     if (Date.now() >= deadline) throw lockedError(what, path, seen);
   }
@@ -165,7 +182,7 @@ export function withLock<T>(kind: LockKind, dir: string, fn: () => T): T {
   const path = join(dir, LOCK_FILES[kind]);
   if (heldHere.has(path)) return fn();
   mkdirSync(dir, { recursive: true });
-  const token = acquire(path, Date.now() + deadlineMs, true, LOCK_MESSAGES.targets[kind]);
+  const token = acquire(path, Date.now() + deadlineMs, LOCK_MESSAGES.targets[kind]);
   heldHere.add(path);
   try {
     return fn();

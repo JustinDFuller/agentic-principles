@@ -80,7 +80,7 @@ They're checked when a command reads them (a session file when that session is u
 - Each draft is re-checked at commit: its entity is validated with the final id and timestamps, and firmness is checked unless `--firm-reason` was given.
 - A merge commits only while its target is still active and has no successor, and a retire or merge only while its record is still active. Otherwise `E_INVALID`.
 - A merge repoints its tombstones. At commit, every record whose successor is the merged principle X is moved to the target T (`successor.id`), with a history entry `successor moved to T by merging X`. X's own merge is written last, so a retry finds it only after the repoints. The draft's card lists those records (`Also points … at T, since they were merged into X`). Chains stay one hop.
-- Unattended sessions cannot approve. `commit`, `checkpoint commit` and `checkpoint correct` fail with `E_NEEDS_USER` when `CLAUDE_CODE_SESSION_ATTENDED=0`, or when the draft's session, or `--session`, is recorded as unattended. `session-start` records attendance on every source, including resume and clear. The SessionEnd `commit` policy is not an approval and still runs.
+- Unattended sessions cannot approve. `commit`, `checkpoint commit` and `checkpoint correct` fail with `E_NEEDS_USER` when the environment says the session is unattended (`CLAUDE_CODE_SESSION_ATTENDED=0`, or `CLAUDE_CODE_ENTRYPOINT=sdk-cli` without `CLAUDE_CODE_SESSION_ATTENDED=1`), or when the draft's session, or `--session`, says `attended: false`. `session-start` records attendance on every source, including resume and clear. The SessionEnd `commit` policy is not an approval and still runs.
 - A draft file is read only if its token equals its file name and its fields have the expected types, including `pending`. Otherwise `E_STATE_DAMAGED`.
 - A draft or revision refuses a line break, carriage return, U+2028 or U+2029 in the fields the agent reads (`when.note`, a term's `definition`, `includes`, `excludes` and `examples`, a principle's `rationale`, `exceptions`, `examples[].text` and `applies_when.summary`). It is `E_INVALID` naming the field. Records already on disk are read as they are; doctor warns `MULTILINE_TEXT`.
 
@@ -99,8 +99,8 @@ Order: store locks in ascending store id, then the state lock. The config lock i
 
 - **Token:** `<host>:<pid>:<nonce>:<time>`. A lock is taken by writing its token to a temporary file next to it and hard-linking that file to the lock path, so a lock never exists half-written. A filesystem without hard links is `E_STORE_INVARIANT`.
 - **Stale:** a lock is stale if its token doesn't parse, if its pid is gone on this host, or if it is more than 10 minutes old. Otherwise it is live.
-- **Breaking:** a stale lock is removed under `<lock>.break`, which only breakers take. The breaker re-reads the lock and removes it only if it still holds the stale token. Holders never take the break lock.
-- **Waiting:** a live lock is retried every 50 ms until the deadline. The deadline is 5 seconds, or 1 second in a hook. A timeout is `E_LOCKED`, naming the holder's pid and host when known, with the hint to delete the lock if no command is running.
+- **Breaking:** a stale lock is removed under `<lock>.break`, which only breakers take. The break lock is stale when its token doesn't parse, its pid is gone on this host, or it is more than 10 seconds old (it is held only for an instant). A stale break lock is removed only if it is unchanged since it was read, with no further lock. The breaker re-reads the stale lock and removes it only if it still holds the stale token. Holders never take the break lock.
+- **Waiting:** a live lock is retried every 50 ms until the deadline. The deadline is 5 seconds for a command, 200 ms in the SessionEnd hook, and 1 second in the other hooks. A timeout is `E_LOCKED`, naming the holder's pid and host when known, with the hint to delete the lock if no command is running.
 - **Not a file:** a lock path that is a symlink or any other non-regular file is `E_STORE_INVARIANT`, at once.
 - **Release:** removes the lock only if it still holds our token. Release never replaces the command's result or error.
 
@@ -110,10 +110,12 @@ The lock files are ignored by git. `init` writes `<store>/.gitignore` with `.pri
 - Precedence comes only from recorded relations and meta-principles.
 - With no applicable rule, the result is `unresolved` and the user decides. No default, scope order or strength order is assumed.
 - Conditions are compared by what they imply, with tags lowercased. A relation whose condition is narrower than another's wins over it. A `tension` applies only when its `when` holds or needs judgment, like `precedes`.
+- A chain of `precedes`, an order between meta-principles, and a `refines` count only when their condition is known to hold in the current situation. A direct `precedes` or `tension` between the two principles also applies when its condition needs judgment, and its note is passed on.
+- A relation whose endpoint, after following merges, is not an active principle (retired, superseded or moved) is ignored.
 
 ### Checkpoints
 - Every id the agent cites is an active principle. If one isn't, nothing is recorded, and the error names the ids.
-- Every journal entry in a checkpoint still resolves to a principle.
+- Every journal entry in a checkpoint still resolves to a principle. The journal records each cited principle's statement as it was when cited, and the checkpoint shows that statement. A journal entry missing a required field is `E_STATE_DAMAGED`.
 - Each principle counts toward maturity at most once per session.
 - A checkpoint counts as reviewed only after `checkpoint commit`, `correct` or `defer`. Running `checkpoint show` doesn't count.
 - The checkpoint id is the first 12 hex characters of a hash over the entries (key, meaning version, status, statement hash), the promotions and the firming offers. The rendered text is not hashed. The text ends with a `Checkpoint <id>` line.
@@ -139,7 +141,7 @@ Every error code and every doctor issue code. A `--fix` column of "yes" means `d
 | `E_YAML` | 2 | Stdin or a store file is not valid YAML in the supported subset. |
 | `E_FIRM_TOO_EARLY` | 2 | A new or weakened principle is firm (must, always, never) before it has been tested. |
 | `E_STORE_INVARIANT` | 2 | The store breaks an invariant; `doctor` lists each problem. |
-| `E_STATE_DAMAGED` | 2 | A session, journal or draft file does not parse; deleting it is the fix. |
+| `E_STATE_DAMAGED` | 2 | A session, journal or draft file does not parse or is missing a required field; deleting it is the fix. |
 | `E_INDEX` | 2 | The derived index cannot be read or written; deleting it is the fix. |
 | `E_NOT_FOUND` | 3 | No record or checkpoint entry matches the id. |
 | `E_NOT_INITIALIZED` | 3 | No store is set up here. |
@@ -182,11 +184,13 @@ Every error code and every doctor issue code. A `--fix` column of "yes" means `d
 - A recycled pid on the same host can hold a dead lock for up to 10 minutes, until it is stale by age.
 - An index cache edited by hand is trusted while its fingerprint still matches.
 - A process that can write the state directory can edit draft files directly, including `pending` and `committed`. Write-ahead protects against crashes, not against tampering.
+- A lock held by a live process for more than 10 minutes is treated as stuck and broken. Every command finishes in well under a second, so this means the machine slept or the process was stopped mid-command. If that process resumes, it can overwrite a change made meanwhile.
+- Two processes that find the same dead break lock at the same instant can both enter the break step, and one may then remove a live store lock. This needs a crash followed by a race of microseconds.
 
 ## A session, end to end
 
 1. **SessionStart** records the session and whether it's attended. It injects the protocol card, the principle index, and anything pending from earlier sessions.
 2. **UserPromptSubmit** injects the principles relevant to the prompt, a line for each pair of them (resolved by a recorded rule, or flagged as a conflict), and a cue when the prompt looks like a correction, a preference or a requirement.
 3. **The agent** runs `principles gate` at a trigger, and follows `data.action` and `next[]`. It drafts and asks; the user approves; the agent commits.
-4. **Stop** records the principles cited in the reply, then blocks once if a draft wasn't shown, a conflict wasn't raised, or a checkpoint is due and missing from the reply.
+4. **Stop** records the principles cited in the reply, then blocks once if a draft wasn't shown, a conflict wasn't raised, or a checkpoint is due and missing from the reply. A checkpoint counts as shown only when the reply has the line `Checkpoint <id>` on a line of its own and contains the statement of every listed use.
 5. **SessionEnd** applies the user's policy to anything left unreviewed (by default, hold it for next time).

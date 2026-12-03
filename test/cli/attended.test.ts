@@ -42,6 +42,21 @@ describe('unattended sessions cannot approve (section 4)', () => {
     assert.equal(sb.filesIn('principles').length, 0);
   });
 
+  it('a draft without a session, committed by an sdk-cli entrypoint that does not say it is attended, is refused with E_NEEDS_USER', () => {
+    const token = sb.run(['principle', 'draft'], BODY('Prefer deleting dead code over hiding it.')).env.data.token as string;
+    const c = sb.run(['commit', token, '--approved'], undefined, { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' });
+    assert.equal(c.status, 5);
+    assert.equal(c.env.errors[0]!.code, 'E_NEEDS_USER');
+    assert.equal(sb.filesIn('principles').length, 0);
+  });
+
+  it('a draft without a session, committed by an sdk-cli entrypoint with CLAUDE_CODE_SESSION_ATTENDED=1, succeeds', () => {
+    const token = sb.run(['principle', 'draft'], BODY('Prefer deleting dead code over hiding it.')).env.data.token as string;
+    const c = sb.run(['commit', token, '--approved'], undefined, { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli', CLAUDE_CODE_SESSION_ATTENDED: '1' });
+    assert.equal(c.env.ok, true);
+    assert.equal(sb.filesIn('principles').length, 1);
+  });
+
   it('checkpoint commit and checkpoint correct are refused for an unattended session', () => {
     sb.hook('session-start', { session_id: 'sess-cp', source: 'startup' }, { CLAUDE_CODE_SESSION_ATTENDED: '0' });
     const tag = sessionTagFrom(sb.hook('session-start', { session_id: 'sess-cp', source: 'resume' }, { CLAUDE_CODE_SESSION_ATTENDED: '0' }).stdout);

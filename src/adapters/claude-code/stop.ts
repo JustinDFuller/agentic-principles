@@ -33,7 +33,10 @@ export function stop({ input, paths, tag }: HookCtx): string | undefined {
     const ids = [...new Set(due.map((e) => e.id))];
     const cp = buildCheckpoint({ paths, config, registry }, tag, { markShown: false });
     const acted = session.last_checkpoint_action_id === cp.checkpoint_id;
-    const shown = message.includes(CHECKPOINT_MESSAGES.idLine(cp.checkpoint_id));
+    const collapse = (s: string): string => s.replace(/\s+/g, ' ').trim();
+    const replyLines = message.split('\n').map((l) => l.trim());
+    const replyFlat = collapse(message);
+    const shown = replyLines.includes(CHECKPOINT_MESSAGES.idLine(cp.checkpoint_id)) && cp.entries.every((e) => replyFlat.includes(collapse(e.statement)));
     if (!acted && !shown) {
       return block(
         renderStopCheckpointReason({

@@ -21,12 +21,30 @@ export interface JournalEntry {
   mv: number;
   maturity: string;
   strength: string;
+  statement: string;
   where?: string;
   review: ReviewKind;
   status: EntryStatus;
 }
 
 export const LEDGER_LEVEL = 'user';
+
+const REVIEW_KINDS = ['needed', 'auto', 'deferred'] as const;
+const ENTRY_STATUSES = ['unreviewed', 'confirmed', 'corrected', 'held', 'discarded'] as const;
+
+function isJournalEntry(v: unknown): v is JournalEntry {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  const e = v as Record<string, unknown>;
+  return (
+    e.type === 'applied' &&
+    ['at', 'session', 'id', 'maturity', 'strength', 'statement'].every((k) => typeof e[k] === 'string') &&
+    typeof e.turn === 'number' &&
+    typeof e.mv === 'number' &&
+    (REVIEW_KINDS as readonly unknown[]).includes(e.review) &&
+    (ENTRY_STATUSES as readonly unknown[]).includes(e.status) &&
+    (e.where === undefined || typeof e.where === 'string')
+  );
+}
 
 export function journalPath(paths: Paths, tag: string): string {
   return join(paths.journalDir, `${tag}.jsonl`);
@@ -40,12 +58,15 @@ export function readJournal(paths: Paths, tag: string): JournalEntry[] {
     .split('\n')
     .forEach((line, i) => {
       if (line.trim() === '') return;
+      let v: unknown;
       try {
-        out.push(JSON.parse(line) as JournalEntry);
+        v = JSON.parse(line);
       } catch (e) {
         if (!(e instanceof SyntaxError)) throw e;
         throw stateDamaged(p, `line ${i + 1} does not parse`);
       }
+      if (!isJournalEntry(v)) throw stateDamaged(p, `line ${i + 1} is not a journal entry`);
+      out.push(v);
     });
   return out;
 }
@@ -151,6 +172,7 @@ export function recordApplied(
           mv,
           maturity,
           strength: String(rec.entity.strength),
+          statement: String(rec.entity.statement),
           ...(where !== undefined && where !== '' ? { where } : {}),
           review,
           status: review === 'auto' ? 'confirmed' : 'unreviewed',

@@ -5,6 +5,7 @@ import { PrinciplesError } from '../../src/foundation/errors.ts';
 import type { Registry } from '../../src/store/registry.ts';
 import { resolveConflict, type ResolveContext } from '../../src/conflicts/resolve.ts';
 import { caseRecord, cleanup, FAKE_NOW, pid, principle, put, relation, testRegistry, tmpDir } from '../helpers.ts';
+import { Sandbox } from '../cli/harness.ts';
 
 let root: string;
 let registry: Registry;
@@ -320,5 +321,79 @@ describe('resolve: meta-principles', () => {
     meta(11, 'ask');
     const r1 = rel('precedes', A, B);
     assert.deepEqual([go().data.winner, go().data.via], [A, [r1]]);
+  });
+});
+
+describe('resolve (CLI)', () => {
+  let sb: Sandbox;
+  beforeEach(() => {
+    sb = new Sandbox();
+    sb.init();
+  });
+  afterEach(() => sb.cleanup());
+
+  const rel = (type: string, from: string, to: string, when = ''): string => {
+    const d = sb.run(['relation', 'draft'], `type: ${type}\nfrom: ${from}\nto: ${to}\nrationale: Because the order matters.\n${when}`);
+    assert.equal(d.status, 0, d.stdout);
+    const c = sb.run(['commit', d.env.data.token, '--approved']);
+    assert.equal(c.status, 0, c.stdout);
+    return c.env.data.id as string;
+  };
+
+  const metaPrinciple = (statement: string, resolverType: string, extra = ''): string =>
+    sb.commitPrinciple(statement, `kind: meta\nresolver:\n  type: ${resolverType}\n${extra}`);
+
+  it('a conditional order between meta-principles counts only when its condition is known to hold', () => {
+    const strength = metaPrinciple('Prefer the stronger principle.', 'strength');
+    const maturity = metaPrinciple('Prefer the more mature principle.', 'maturity');
+    rel('precedes', strength, maturity, 'when:\n  note: only for releases\n');
+    const a = sb.commitPrinciple('Prefer small steps.', 'strength: should\n');
+    const b = sb.commitPrinciple('Prefer big steps.', 'strength: prefer\n');
+    sb.setMaturity(b, 'stable');
+    const r = sb.run(['resolve', a, b]);
+    assert.equal(r.env.data.result, 'unresolved');
+    assert.equal(r.env.data.reason, 'meta_disagreement');
+  });
+
+  it('a refinement counts for specificity only when its condition holds', () => {
+    const specificity = metaPrinciple('Prefer the more specific principle.', 'specificity');
+    const a = sb.commitPrinciple('Prefer blue accents.');
+    const b = sb.commitPrinciple('Prefer accents.');
+    rel('refines', a, b, 'when:\n  tags_any:\n    - x\n');
+    const off = sb.run(['resolve', a, b, '--tags', 'y']);
+    assert.equal(off.env.data.result, 'unresolved');
+    assert.equal(off.env.data.reason, 'no_rule');
+    const on = sb.run(['resolve', a, b, '--tags', 'x']);
+    assert.equal(on.env.data.result, 'resolved');
+    assert.equal(on.env.data.winner, a);
+    assert.deepEqual(on.env.data.via, [specificity]);
+  });
+
+  it('a chain through a retired principle no longer decides', () => {
+    const a = sb.commitPrinciple('Prefer small changes.');
+    const b = sb.commitPrinciple('Prefer flags for rollouts.');
+    const c = sb.commitPrinciple('Prefer one large change.');
+    rel('precedes', a, b);
+    rel('precedes', b, c);
+    const retire = sb.run(['principle', 'retire', b, '--expected-version', '1', '--reason', 'superseded']);
+    assert.equal(retire.status, 0, retire.stdout);
+    assert.equal(sb.run(['commit', retire.env.data.token, '--approved']).status, 0);
+    const r = sb.run(['resolve', a, c]);
+    assert.equal(r.env.data.result, 'unresolved');
+    assert.equal(r.env.data.reason, 'no_rule');
+  });
+
+  it('a precedent decision that spans several lines is shown on one line', () => {
+    const a = sb.commitPrinciple('Prefer small steps.');
+    const b = sb.commitPrinciple('Prefer finishing what was started.');
+    const d = sb.run(
+      ['case', 'draft', '--session', 'S-0000001'],
+      `situation: Choosing between two rules.\nprinciples:\n  - id: ${a}\n    role: conflicting\n  - id: ${b}\n    role: conflicting\ndecision: |\n  Keep the first line.\n  Keep the second line.\noutcome: confirmed\n`,
+    );
+    assert.equal(d.status, 0, d.stdout);
+    assert.equal(sb.run(['commit', d.env.data.token, '--approved']).status, 0);
+    const r = sb.run(['resolve', a, b]);
+    assert.equal(r.env.data.result, 'unresolved');
+    assert.equal(r.env.data.precedents[0].decision, 'Keep the first line. Keep the second line.');
   });
 });

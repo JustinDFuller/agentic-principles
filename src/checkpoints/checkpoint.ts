@@ -30,7 +30,6 @@ export interface Promotion {
 
 export interface CheckpointEntry extends JournalEntry {
   key: string;
-  statement: string;
 }
 
 export function entryKey(e: Pick<JournalEntry, 'session' | 'id'>): string {
@@ -119,9 +118,7 @@ function snapshot(ctx: Ctx, tag: string): Snapshot {
       hint: 'Restore those principles, or delete the journal file(s) named above; they hold only internal bookkeeping',
     });
   }
-  const statements = new Map<string, string>();
-  for (const id of new Set(needed.map((e) => e.id))) statements.set(id, String(registry.get(id).entity.statement));
-  const entries: CheckpointEntry[] = needed.map((e) => ({ ...e, key: entryKey(e), statement: statements.get(e.id)! }));
+  const entries: CheckpointEntry[] = needed.map((e) => ({ ...e, key: entryKey(e) }));
 
   const ledger = registry.readLedger();
   const thresholds = thresholdsFrom(config);

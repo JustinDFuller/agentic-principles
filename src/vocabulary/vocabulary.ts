@@ -258,7 +258,7 @@ export const MESSAGES = {
   hookStopped: (event: string, e: unknown): string => {
     const message = e instanceof Error ? e.message : String(e);
     const hint = e instanceof PrinciplesError && e.hint !== undefined ? ` (${e.hint})` : '';
-    return `agentic-principles: the ${event} hook stopped: ${message}${hint}`;
+    return `agentic-principles: the ${event} hook stopped: ${message}${hint}`.replace(/\s+/g, ' ').trim();
   },
 } as const;
 
@@ -327,7 +327,7 @@ export function renderCheckpoint(v: CheckpointView & { checkpointId: string }): 
   if (v.autoLogged > 0) lines.push(`  Auto-logged: ${v.autoLogged} uses of stable principles`);
   for (const p of v.promotions) lines.push(`  Ready to promote: ${p.id} — ${p.confirmed} confirmed uses → ${p.to}${p.requiresSave ? ', if you save this checkpoint' : ''}`);
   for (const id of v.firmingOffers) lines.push(`  Firmer version available: ${id} — offer firmer wording when it becomes stable`);
-  if (v.heldFromEarlierSessions > 0) lines.push(`  Held from earlier sessions: ${v.heldFromEarlierSessions} entries`);
+  if (v.heldFromEarlierSessions > 0) lines.push(`  ${v.heldFromEarlierSessions} of these ${v.heldFromEarlierSessions === 1 ? 'is' : 'are'} held from earlier sessions`);
   lines.push(CHECKPOINT_MESSAGES.idLine(v.checkpointId));
   return lines.join('\n');
 }
@@ -497,6 +497,7 @@ export const DRAFT_MESSAGES = {
     times: 'created_at and expires_at must be strings',
     committed: 'committed must be an object with a string id',
     pending: 'pending must be an object with a string id and a string at',
+    target: 'a revise, retire or merge draft needs a target_id and a base_version',
   },
   notActive: (id: string) => `${id} is no longer active`,
   notActiveHint: 'Only active records can be changed; draft again from the current record',

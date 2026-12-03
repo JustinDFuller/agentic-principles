@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +10,10 @@ const BODY = (statement: string) =>
   `statement: ${statement}\nrationale: Because flags left in place become untested permanent branches.\napplies_when:\n  summary: removing old behavior\n`;
 const ELEVEN_MINUTES = 11 * 60 * 1000;
 const OTHER_HOST = 'other-host.example';
+
+function deadPid(): number {
+  return spawnSync(process.execPath, ['-e', '']).pid!;
+}
 
 function systemMessage(stdout: string): string {
   return (JSON.parse(stdout) as { systemMessage?: string }).systemMessage ?? '';
@@ -66,6 +71,21 @@ describe('the store lock is a file in the store root', () => {
     writeLock(sb.storeLock, lockContent(hostname(), process.pid), ELEVEN_MINUTES);
     const c = sb.run(['commit', token, '--approved']);
     assert.equal(c.env.ok, true);
+  });
+
+  it('a dead store lock with a dead break lock is broken, so commit and doctor --fix both succeed', () => {
+    const token = sb.run(['principle', 'draft'], BODY('Prefer deleting dead code over hiding it.')).env.data.token as string;
+    const pid = deadPid();
+    writeLock(sb.storeLock, lockContent(hostname(), pid));
+    writeLock(`${sb.storeLock}.break`, lockContent(hostname(), deadPid()));
+    const c = sb.run(['commit', token, '--approved']);
+    assert.equal(c.env.ok, true);
+    assert.equal(existsSync(sb.storeLock), false);
+    writeLock(sb.storeLock, lockContent(hostname(), deadPid()));
+    writeLock(`${sb.storeLock}.break`, lockContent(hostname(), deadPid()));
+    const d = sb.run(['doctor', '--fix']);
+    assert.equal(d.env.ok, true);
+    assert.equal(existsSync(sb.storeLock), false);
   });
 
   it('a session-end commit policy needs the store lock and stops with E_LOCKED through the hook', () => {

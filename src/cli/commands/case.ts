@@ -58,6 +58,6 @@ export function caseDraft(args: string[]): CommandResult {
   const draft = createDraft(paths, { op: 'create', kind: 'case', entity, ...(session !== undefined ? { session } : {}) });
   return {
     data: { token: draft.token, op: 'create', kind: 'case', card: renderCard('case', entity, registry, draft.token), expires_at: draft.expires_at },
-    next: commitNext(draft.token),
+    next: commitNext(draft.token, config),
   };
 }

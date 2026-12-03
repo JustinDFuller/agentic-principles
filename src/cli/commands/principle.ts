@@ -3,7 +3,7 @@ import { createDraft } from '../../drafts/drafts.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { normalizeId } from '../../records/ids.ts';
 import { SCHEMAS, SCOPE_LEVELS, firmnessIssues, multilineIssues, validate, type ScopeLevel } from '../../records/schema.ts';
-import { cardChoiceNext } from '../../gate/gate.ts';
+import { recommendNext } from '../../gate/gate.ts';
 import type { Registry, ResolvedRecord } from '../../store/registry.ts';
 import { findSimilar, slugify } from '../../drafts/similar.ts';
 import { MESSAGES, describeChange } from '../../vocabulary/vocabulary.ts';
@@ -116,7 +116,7 @@ export function principleDraft(args: string[]): CommandResult {
       similar,
       expires_at: draft.expires_at,
     },
-    next: [...commitNext(draft.token), ...cardChoiceNext(config), ...(similar.length > 0 ? similar.map((s) => `Offer "refine ${s.id} instead" as an option`) : [])],
+    next: [...commitNext(draft.token, config), recommendNext(config), ...(similar.length > 0 ? similar.map((s) => `Offer "refine ${s.id} instead" as an option`) : [])],
   };
 }
 
@@ -240,7 +240,7 @@ export function principleRevise(args: string[]): CommandResult {
   });
   return {
     data: { token: draft.token, op: 'revise', change, changed_fields: changed, card: renderCard('principle', next, registry), expires_at: draft.expires_at },
-    next: [...commitNext(draft.token), ...cardChoiceNext(config)],
+    next: [...commitNext(draft.token, config), recommendNext(config)],
   };
 }
 
@@ -254,7 +254,7 @@ export function principleRetire(args: string[]): CommandResult {
   const expected = requireVersion(str(values, 'expected-version'));
   const reason = requireText(str(values, 'reason'), '--reason');
   const session = sessionFlag(str(values, 'session'));
-  const { paths, registry } = openStore();
+  const { paths, config, registry } = openStore();
   const current = loadTarget(registry, positionals[0]!, expected, 'principle');
   const at = now();
   const summary = MESSAGES.retired(String(current.entity.id), reason);
@@ -281,7 +281,7 @@ export function principleRetire(args: string[]): CommandResult {
   });
   return {
     data: { token: draft.token, op: 'retire', kind: 'principle', card: renderCard('principle', next, registry), expires_at: draft.expires_at },
-    next: commitNext(draft.token),
+    next: commitNext(draft.token, config),
   };
 }
 
@@ -296,7 +296,7 @@ export function principleMerge(args: string[]): CommandResult {
   const intoRaw = str(values, 'into');
   if (intoRaw === undefined) throw new PrinciplesError('E_USAGE', '--into <id> is required', { hint: 'Usage: principles principle merge <id> --into <id2> --expected-version N' });
   const session = sessionFlag(str(values, 'session'));
-  const { paths, registry } = openStore();
+  const { paths, config, registry } = openStore();
   const current = loadTarget(registry, positionals[0]!, expected, 'principle');
   const target = registry.get(intoRaw, { followMerges: false });
   const intoId = String(target.entity.id);
@@ -334,6 +334,6 @@ export function principleMerge(args: string[]): CommandResult {
   const card = [renderCard('principle', next, registry), ...(alsoPoints.length > 0 ? [MESSAGES.alsoPoints(alsoPoints, intoId, mergedId)] : [])].join('\n');
   return {
     data: { token: draft.token, op: 'merge', kind: 'principle', card, also_points: alsoPoints, expires_at: draft.expires_at },
-    next: commitNext(draft.token),
+    next: commitNext(draft.token, config),
   };
 }

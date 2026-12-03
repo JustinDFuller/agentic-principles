@@ -64,7 +64,7 @@ export function termDraft(args: string[]): CommandResult {
   const draft = createDraft(paths, { op: 'create', kind: 'term', entity, ...(session !== undefined ? { session } : {}) });
   return {
     data: { token: draft.token, op: 'create', kind: 'term', card: renderCard('term', entity, registry, draft.token), expires_at: draft.expires_at },
-    next: commitNext(draft.token),
+    next: commitNext(draft.token, config),
   };
 }
 
@@ -80,7 +80,7 @@ export function termRevise(args: string[]): CommandResult {
   const patch = parseInput(readStdin(), `term revise ${positionals[0]} --expected-version ${expected}`, 'term');
   onlyKeys(patch, ['term', 'definition', 'includes', 'excludes', 'examples', 'quotes'], 'the patch');
   raiseMultiline('term', patch, 'term revise');
-  const { paths, registry } = openStore();
+  const { paths, config, registry } = openStore();
   const current = loadTarget(registry, positionals[0]!, expected, 'term');
   const id = String(current.entity.id);
   const next: YamlMap = structuredClone(current.entity);
@@ -130,6 +130,6 @@ export function termRevise(args: string[]): CommandResult {
   });
   return {
     data: { token: draft.token, op: 'revise', change, changed_fields: changed, card: renderCard('term', next, registry), expires_at: draft.expires_at },
-    next: commitNext(draft.token),
+    next: commitNext(draft.token, config),
   };
 }

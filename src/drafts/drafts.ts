@@ -61,6 +61,7 @@ function draftProblem(stem: string, raw: unknown): string | null {
   if (raw.pending !== undefined && (!isObject(raw.pending) || typeof raw.pending.id !== 'string' || typeof raw.pending.at !== 'string')) {
     return DRAFT_MESSAGES.problems.pending;
   }
+  if (raw.op !== 'create' && (typeof raw.target_id !== 'string' || typeof raw.base_version !== 'number')) return DRAFT_MESSAGES.problems.target;
   return null;
 }
 

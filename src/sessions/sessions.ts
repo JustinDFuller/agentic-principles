@@ -74,7 +74,7 @@ export function attendedFromEnv(env: NodeJS.ProcessEnv): boolean {
 
 export function assertCanApprove(paths: Paths, tag: string | undefined, env: NodeJS.ProcessEnv = process.env): void {
   const s = tag === undefined ? null : loadSession(paths, tag);
-  if (env.CLAUDE_CODE_SESSION_ATTENDED === '0' || s?.attended === false) {
+  if (!attendedFromEnv(env) || s?.attended === false) {
     throw new PrinciplesError('E_NEEDS_USER', SESSION_MESSAGES.unattended, { hint: SESSION_MESSAGES.unattendedHint });
   }
 }

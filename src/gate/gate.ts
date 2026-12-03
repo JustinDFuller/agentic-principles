@@ -56,10 +56,16 @@ export interface GateOutput {
 const REJECTED_SIMILARITY = 0.5;
 const MAX_MATCHES = 3;
 
+export function recommendNext(config: Config): string {
+  return GATE_NEXT.recommend[getSetting(config, 'recommend.mode') as keyof typeof GATE_NEXT.recommend];
+}
+
+export function confirmNext(config: Config): string {
+  return GATE_NEXT.confirm[getSetting(config, 'confirm.mode') as keyof typeof GATE_NEXT.confirm];
+}
+
 export function cardChoiceNext(config: Config): string[] {
-  const recommend = GATE_NEXT.recommend[getSetting(config, 'recommend.mode') as keyof typeof GATE_NEXT.recommend];
-  const confirm = GATE_NEXT.confirm[getSetting(config, 'confirm.mode') as keyof typeof GATE_NEXT.confirm];
-  return [recommend, confirm];
+  return [recommendNext(config), confirmNext(config)];
 }
 
 export function runGate(registry: Registry, config: Config, input: GateInput, paths?: Paths): GateOutput {

@@ -169,7 +169,7 @@ function landedVersion(registry: Registry, draft: Draft, pending: DraftPending):
     return rec !== null && rec.entity.created_at === pending.at ? rec.version : null;
   }
   const rec = registry.find(String(draft.target_id), { followMerges: false });
-  return rec !== null && rec.entity.updated_at === pending.at ? rec.version : null;
+  return rec !== null && rec.version === draft.base_version! + 1 && rec.entity.updated_at === pending.at ? rec.version : null;
 }
 
 function repointSuccessors(registry: Registry, merged: string, into: string, at: string): void {

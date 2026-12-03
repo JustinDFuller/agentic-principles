@@ -37,8 +37,9 @@ export function pluginRoot(env: NodeJS.ProcessEnv = process.env): string {
 
 export function cliPath(env: NodeJS.ProcessEnv = process.env): string {
   const root = env.CLAUDE_PLUGIN_ROOT;
-  if (root !== undefined && root !== '') return join(root, 'principles');
-  return realpathSync(process.argv[1]!);
+  const p = root !== undefined && root !== '' ? join(root, 'principles') : realpathSync(process.argv[1]!);
+  if (/^[A-Za-z0-9_.\/~-]+$/.test(p)) return p;
+  return `'${p.replace(/'/g, "'\\''")}'`;
 }
 
 export function protocolPath(env: NodeJS.ProcessEnv = process.env): string {

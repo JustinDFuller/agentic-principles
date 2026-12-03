@@ -1,7 +1,10 @@
 import { now } from '../foundation/clock.ts';
 import { PrinciplesError } from '../foundation/errors.ts';
 import type { RecordKind } from '../records/ids.ts';
+import type { Config } from '../store/config.ts';
 import type { Registry } from '../store/registry.ts';
+import { confirmNext } from '../gate/gate.ts';
+import { getSetting } from '../settings/settings.ts';
 import { renderCaseSummary, renderPrincipleCard, renderRelationLine, renderTermCard } from '../vocabulary/vocabulary.ts';
 import type { YamlMap, YamlValue } from '../foundation/yaml.ts';
 import { asList, asMap } from './common.ts';
@@ -84,11 +87,16 @@ export function stable(v: YamlValue | undefined): string {
   return JSON.stringify(norm(v));
 }
 
-export function commitNext(token: string): string[] {
+export function commitNext(token: string, config: Config): string[] {
+  const first =
+    getSetting(config, 'confirm.mode') === 'two_step'
+      ? `Show data.card to the user in a Principle check; commit only after the confirm step below: principles commit ${token} --approved`
+      : `Show data.card to the user in a Principle check, then run: principles commit ${token} --approved`;
   return [
-    `Show data.card to the user in a Principle check, then run: principles commit ${token} --approved`,
+    first,
     `If the user declines, run: principles draft discard ${token}`,
     'If the user amends the wording, rebuild the draft and show the new card again',
+    confirmNext(config),
   ];
 }
 

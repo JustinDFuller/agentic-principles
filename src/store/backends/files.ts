@@ -5,8 +5,8 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   statSync,
-  unlinkSync,
   appendFileSync,
 } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -297,8 +297,11 @@ export class FilesBackend implements Backend {
       });
     }
     const oldPath = this.scanEntries(input.kind).find((e) => e.file.record?.id === id)?.path;
+    if (oldPath !== undefined && oldPath !== path && existsSync(oldPath)) {
+      mkdirSync(dirname(path), { recursive: true });
+      renameSync(oldPath, path);
+    }
     writeFileAtomic(path, text);
-    if (oldPath !== undefined && oldPath !== path && existsSync(oldPath)) unlinkSync(oldPath);
     this.scans.clear();
     return { version, hash: sha256(text), locator: relative(this.root, path) };
   }

@@ -66,7 +66,7 @@ export function relationDraft(args: string[]): CommandResult {
   const draft = createDraft(paths, { op: 'create', kind: 'relation', entity, ...(session !== undefined ? { session } : {}) });
   return {
     data: { token: draft.token, op: 'create', kind: 'relation', card: renderCard('relation', entity, registry, draft.token), expires_at: draft.expires_at },
-    next: commitNext(draft.token),
+    next: commitNext(draft.token, config),
   };
 }
 
@@ -80,7 +80,7 @@ export function relationRetire(args: string[]): CommandResult {
   const expected = requireVersion(str(values, 'expected-version'));
   const reason = requireText(str(values, 'reason'), '--reason');
   const session = sessionFlag(str(values, 'session'));
-  const { paths, registry } = openStore();
+  const { paths, config, registry } = openStore();
   const current = loadTarget(registry, positionals[0]!, expected, 'relation');
   const at = now();
   const id = String(current.entity.id);
@@ -107,6 +107,6 @@ export function relationRetire(args: string[]): CommandResult {
   });
   return {
     data: { token: draft.token, op: 'retire', kind: 'relation', card: renderCard('relation', next, registry), expires_at: draft.expires_at },
-    next: commitNext(draft.token),
+    next: commitNext(draft.token, config),
   };
 }

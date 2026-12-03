@@ -116,6 +116,17 @@ describe('a commit writes ahead, so a crash can be retried (section 3)', () => {
     assert.equal(draft.committed, undefined);
   });
 
+  it('a revise that crashed after its write-ahead step, with no record write, is applied rather than treated as landed', () => {
+    const id = sb.commitPrinciple('Prefer small changes.');
+    const token = sb.run(['principle', 'revise', id, '--expected-version', '1'], 'statement: Prefer small change, take one.\n').env.data.token as string;
+    writeDraft(sb, token, { ...readDraft(sb, token), pending: { id, at: '2026-11-29T12:00:00Z' } });
+
+    const c = sb.run(['commit', token, '--approved']);
+    assert.equal(c.env.ok, true);
+    assert.equal(c.env.data.version, 2);
+    assert.equal(sb.run(['show', id]).env.data.record.statement, 'Prefer small change, take one.');
+  });
+
   it('a damaged pending field is E_STATE_DAMAGED, naming the draft file', () => {
     const token = sb.run(['principle', 'draft'], BODY('Prefer deleting dead code over hiding it.')).env.data.token as string;
     writeDraft(sb, token, { ...readDraft(sb, token), pending: 'P-2222224' });
