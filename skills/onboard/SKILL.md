@@ -97,12 +97,7 @@ Commit each approved draft with `principles commit <D-token> --approved` and pas
 
 If the source listed relations between these principles (for example, "P-J refines P-I"), draft each with `principles relation draft` and ask before committing it.
 
-If the source was `~/.claude/CLAUDE.md` and lines there are now duplicated in the store, ask whether to remove those lines:
-- `Remove them`
-- `Keep them`
-- `Something else`
-
-That file is the user's; change it only if they say so.
+Leave the source file exactly as it is. If it's `~/.claude/CLAUDE.md`, it's the user's file, and this tool never edits it (R11). If they want duplicated lines removed, tell them which lines, and let them do it.
 
 ## 6. Open questions
 

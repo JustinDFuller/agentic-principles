@@ -50,7 +50,7 @@ A violation stops the command with `E_STORE_INVARIANT`, listing each broken file
 - Session files, journal lines and draft files parse.
 - The drafts directory holds only `D-XXXXXXX.json` files.
 
-A violation is `E_STATE_DAMAGED`, naming the file. These files hold only internal bookkeeping, so the fix is to delete the file.
+They're checked when a command reads them (a session file when that session is used, the drafts directory when drafts are listed or committed), not when the store opens. A violation is `E_STATE_DAMAGED`, naming the file. These files hold only internal bookkeeping, so the fix is to delete the file.
 
 ### Records
 - Ids are a kind prefix plus 7 Crockford base32 characters, and never encode scope.

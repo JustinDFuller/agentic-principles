@@ -21,7 +21,7 @@ describe('plugin consistency', () => {
     for (const groups of Object.values(hooks)) {
       for (const g of groups) {
         for (const h of g.hooks) {
-          const m = /^\$\{CLAUDE_PLUGIN_ROOT\}\/principles hook ([a-z-]+) --harness claude-code$/.exec(h.command);
+          const m = /^\"\$\{CLAUDE_PLUGIN_ROOT\}\/principles\" hook ([a-z-]+) --harness claude-code$/.exec(h.command);
           assert.ok(m, h.command);
           assert.ok(HOOK_EVENTS.includes(m[1]!), `no handler for ${m[1]}`);
           n++;
