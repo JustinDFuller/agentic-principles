@@ -96,7 +96,7 @@ export function show(args: string[]): CommandResult {
       .filter((r) => r.entity.status === 'active' && (asMap(r.entity.from)?.id === id || asMap(r.entity.to)?.id === id))
       .map((r) => ({
         id: r.entity.id,
-        line: renderRelationLine(r.entity) + staleEndpoints(registry, r.entity).map((end) => MESSAGES.staleSuffix(end.id)).join(''),
+        line: renderRelationLine(r.entity) + staleEndpoints(registry, r.entity).map((end) => MESSAGES.staleSuffix(end)).join(''),
       }));
   }
   if (withs.includes('terms')) {

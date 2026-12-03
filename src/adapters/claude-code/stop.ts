@@ -4,7 +4,7 @@ import { readJournal, recordApplied } from '../../checkpoints/journal.ts';
 import { buildCheckpoint } from '../../checkpoints/checkpoint.ts';
 import { renderStopCheckpointReason, renderStopConflictReason, renderStopDraftReason } from '../../vocabulary/protocol-card.ts';
 import { ensureSession } from '../../sessions/sessions.ts';
-import { MARKERS, citedPrincipleIds } from '../../vocabulary/vocabulary.ts';
+import { CHECKPOINT_MESSAGES, MARKERS, citedPrincipleIds } from '../../vocabulary/vocabulary.ts';
 import { cliPath, hookJson, isInitialized, type HookCtx } from './common.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
 
@@ -29,12 +29,24 @@ export function stop({ input, paths, tag }: HookCtx): string | undefined {
   if (conflict !== undefined) return block(renderStopConflictReason(conflict.a, conflict.b));
 
   const due = readJournal(paths, tag).filter((e) => e.review === 'needed' && e.status === 'unreviewed' && e.at >= since);
-  const acted = session.last_checkpoint_action_at;
-  if (due.length > 0 && (acted === undefined || acted < since)) {
+  if (due.length > 0) {
     const ids = [...new Set(due.map((e) => e.id))];
     const cp = buildCheckpoint({ paths, config, registry }, tag, { markShown: false });
-    const shown = message.includes(cp.text.split('\n')[0]!) && ids.every((id) => message.includes(id));
-    if (!shown) return block(renderStopCheckpointReason(ids, cliPath(), tag, cp.checkpoint_id, cp.text, [...cp.options]));
+    const acted = session.last_checkpoint_action_id === cp.checkpoint_id;
+    const shown = message.includes(CHECKPOINT_MESSAGES.idLine(cp.checkpoint_id));
+    if (!acted && !shown) {
+      return block(
+        renderStopCheckpointReason({
+          ids,
+          cli: cliPath(),
+          session: tag,
+          checkpointId: cp.checkpoint_id,
+          checkpointText: cp.text,
+          options: [...cp.options],
+          keys: cp.entries.map((e) => e.key),
+        }),
+      );
+    }
   }
   return undefined;
 }

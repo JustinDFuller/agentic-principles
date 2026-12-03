@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { sessionTag } from '../../src/records/ids.ts';
+import { GATE_NEXT } from '../../src/vocabulary/vocabulary.ts';
 import { Sandbox } from './harness.ts';
 
 const S1 = sessionTag('one');
@@ -76,6 +77,8 @@ describe('gate and resolve (CLI)', () => {
       `Compare the user's words with Applying ${p}: "${STATEMENT}".`,
       'If they agree, cite it as shown and record nothing new.',
       `If they differ, this is a revision: use the Skill tool to run principles:new with principles principle revise ${p} --expected-version 1.`,
+      GATE_NEXT.recommend.cited_only,
+      GATE_NEXT.confirm.single_step,
     ]);
     assert.equal(gate('boundary', 'this feature flag case is odd').env.data.mode, 'revise');
   });
@@ -190,5 +193,12 @@ describe('gate and resolve (CLI)', () => {
     assert.equal(miss.env.next.length, 2);
     assert.equal(sb.run(['resolve', p, p]).env.errors[0]!.code, 'E_INVALID');
     assert.equal(sb.run(['resolve', p]).env.errors[0]!.code, 'E_USAGE');
+  });
+
+  it('confirm.mode=two_step: the compare mode carries the two-step line in next[]', () => {
+    set('confirm.mode', 'two_step');
+    const r = gate('correction', 'No, a feature flag is fine here');
+    assert.equal(r.env.data.mode, 'compare');
+    assert.ok(r.env.next.includes(GATE_NEXT.confirm.two_step), r.stdout);
   });
 });

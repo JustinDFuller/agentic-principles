@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeFileAtomic } from '../foundation/atomic.ts';
@@ -23,7 +24,7 @@ export interface Session {
   turn: number;
   injected: string[];
   last_checkpoint_shown_at?: string;
-  last_checkpoint_action_at?: string;
+  last_checkpoint_action_id?: string;
   conflicts?: ConflictEntry[];
   pairs?: Record<string, string>;
   attended?: boolean;
@@ -49,11 +50,18 @@ function fresh(tag: string): Session {
   return { session: tag, started_at: at, turn_started_at: at, turn: 0, injected: [] };
 }
 
+const PAIR_MEMORY = 100;
+
+export function lineDigest(line: string): string {
+  return createHash('sha256').update(line).digest('hex').slice(0, 12);
+}
+
 export function startSession(paths: Paths, tag: string, source: SessionSource, attended: boolean): Session {
   return withStateLock(paths, () => {
     const existing = loadSession(paths, tag);
     if (existing === null) return save(paths, { ...fresh(tag), attended });
-    const kept = source === 'compact' ? { ...existing, injected: [] } : existing;
+    const forgets = source === 'compact' || source === 'clear';
+    const kept = forgets ? { ...existing, injected: [], pairs: {} } : existing;
     return save(paths, { ...kept, attended });
   });
 }
@@ -98,10 +106,10 @@ export function markCheckpointShown(paths: Paths, tag: string): Session {
   });
 }
 
-export function markCheckpointAction(paths: Paths, tag: string): Session {
+export function markCheckpointAction(paths: Paths, tag: string, checkpointId: string): Session {
   return withStateLock(paths, () => {
     const s = ensureSession(paths, tag);
-    return save(paths, { ...s, last_checkpoint_action_at: now() });
+    return save(paths, { ...s, last_checkpoint_action_id: checkpointId });
   });
 }
 
@@ -110,7 +118,13 @@ const samePair = (c: Pick<ConflictEntry, 'a' | 'b'>, a: string, b: string): bool
 export function markPairLines(paths: Paths, tag: string, lines: Record<string, string>): Session {
   return withStateLock(paths, () => {
     const s = ensureSession(paths, tag);
-    return save(paths, { ...s, pairs: { ...(s.pairs ?? {}), ...lines } });
+    const pairs: Record<string, string> = { ...(s.pairs ?? {}) };
+    for (const [key, line] of Object.entries(lines)) {
+      delete pairs[key];
+      pairs[key] = lineDigest(line);
+    }
+    for (const key of Object.keys(pairs).slice(0, Math.max(0, Object.keys(pairs).length - PAIR_MEMORY))) delete pairs[key];
+    return save(paths, { ...s, pairs });
   });
 }
 

@@ -547,6 +547,37 @@ export function assertValid(kind: RecordKind, record: YamlMap): void {
   }
 }
 
+const MULTILINE_RE = /[\n\r\u2028\u2029]/;
+
+function multilineValues(kind: RecordKind, input: YamlMap): Array<[string, unknown]> {
+  const out: Array<[string, unknown]> = [];
+  const listOf = (field: string, v: unknown): void => {
+    if (Array.isArray(v)) v.forEach((x, i) => out.push([`${field}[${i}]`, x]));
+  };
+  if (kind === 'principle') {
+    out.push(['rationale', input.rationale]);
+    listOf('exceptions', input.exceptions);
+    if (Array.isArray(input.examples)) input.examples.forEach((e, i) => out.push([`examples[${i}].text`, isPlainMap(e) ? e.text : undefined]));
+    out.push(['applies_when.summary', isPlainMap(input.applies_when) ? input.applies_when.summary : undefined]);
+  } else if (kind === 'term') {
+    out.push(['definition', input.definition]);
+    listOf('includes', input.includes);
+    listOf('excludes', input.excludes);
+    listOf('examples', input.examples);
+  } else if (kind === 'relation') {
+    out.push(['when.note', isPlainMap(input.when) ? input.when.note : undefined]);
+  }
+  return out;
+}
+
+export function multilineFieldsOf(kind: RecordKind, input: YamlMap): string[] {
+  return multilineValues(kind, input).flatMap(([field, value]) => (typeof value === 'string' && MULTILINE_RE.test(value) ? [field] : []));
+}
+
+export function multilineIssues(kind: RecordKind, input: YamlMap): ErrorDetail[] {
+  return multilineFieldsOf(kind, input).map((field) => ({ code: 'E_INVALID', field, message: RECORD_MESSAGES.multiline, hint: RECORD_MESSAGES.multilineHint }));
+}
+
 export function unknownTopLevelKeys(kind: RecordKind, record: YamlMap): string[] {
   const known = new Set(ORDERS[kind].keys);
   known.add('ext');

@@ -1,4 +1,4 @@
-import { assertCheckpoint, buildCheckpoint, commitCheckpoint, correctUse, endSession } from '../../checkpoints/checkpoint.ts';
+import { assertCheckpoint, buildCheckpoint, checkpointArg, commitCheckpoint, correctUse, endSession } from '../../checkpoints/checkpoint.ts';
 import { openDrafts } from '../../drafts/drafts.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { pendingEntries } from '../../checkpoints/journal.ts';
@@ -24,8 +24,12 @@ export function checkpointShow(args: string[]): CommandResult {
   };
 }
 
+function listOf(raw: string | undefined): string[] {
+  return (raw ?? '').split(',').map((s) => s.trim()).filter((s) => s !== '');
+}
+
 export const checkpointCommitSpec: CommandSpec = {
-  usage: 'checkpoint commit --session S-… --checkpoint <id> --approved [--promote P-…,P-…] [--except P-…,P-…]',
+  usage: 'checkpoint commit --session S-… --checkpoint <id> --approved [--promote P-…,P-…] [--except <S-…:P-…|P-…>,…]',
   options: { session: { type: 'string' }, checkpoint: { type: 'string' }, approved: { type: 'boolean' }, promote: { type: 'string' }, except: { type: 'string' } },
 };
 
@@ -37,6 +41,7 @@ export function checkpointCommit(args: string[]): CommandResult {
       hint: 'Show data.text from principles checkpoint show; commit only after the user chose "Looks right — save"',
     });
   }
+  const checkpoint = checkpointArg(str(values, 'checkpoint'));
   const store = openStore();
   assertCanApprove(store.paths, tag);
   const r = withStoreLocks(store.registry.primaryRoots(), () =>
@@ -44,17 +49,17 @@ export function checkpointCommit(args: string[]): CommandResult {
       store.registry.refresh();
       return commitCheckpoint(store, tag, {
         promote: idList(str(values, 'promote'), '--promote'),
-        except: idList(str(values, 'except'), '--except'),
-        checkpoint: str(values, 'checkpoint'),
+        except: listOf(str(values, 'except')),
+        checkpoint,
       });
     }),
   );
-  markCheckpointAction(store.paths, tag);
+  markCheckpointAction(store.paths, tag, checkpoint);
   return { data: { ...r }, next: ['Paste data.message to the user verbatim'] };
 }
 
 export const checkpointCorrectSpec: CommandSpec = {
-  usage: 'checkpoint correct <id> --session S-… --checkpoint <id>',
+  usage: 'checkpoint correct <key> --session S-… --checkpoint <id>',
   options: { session: { type: 'string' }, checkpoint: { type: 'string' } },
 };
 
@@ -62,15 +67,16 @@ export function checkpointCorrect(args: string[]): CommandResult {
   const { values, positionals } = parseCmd(args, checkpointCorrectSpec, { min: 1, max: 1 });
   const tag = requireSession(str(values, 'session'));
   const note = readStdin().trim();
+  const checkpoint = checkpointArg(str(values, 'checkpoint'));
   const store = openStore();
   assertCanApprove(store.paths, tag);
   const r = withStoreLocks(store.registry.primaryRoots(), () =>
     withStateLock(store.paths, () => {
       store.registry.refresh();
-      return correctUse(store, tag, positionals[0]!, note === '' ? undefined : note, str(values, 'checkpoint'));
+      return correctUse(store, tag, positionals[0]!, note === '' ? undefined : note, checkpoint);
     }),
   );
-  markCheckpointAction(store.paths, tag);
+  markCheckpointAction(store.paths, tag, checkpoint);
   return { data: { id: r.id, reset: r.reset, version: r.version, message: r.message }, next: r.next };
 }
 
@@ -82,9 +88,10 @@ export const checkpointDeferSpec: CommandSpec = {
 export function checkpointDefer(args: string[]): CommandResult {
   const { values } = parseCmd(args, checkpointDeferSpec);
   const tag = requireSession(str(values, 'session'));
-  const { paths } = openStore();
-  assertCheckpoint(paths, tag, str(values, 'checkpoint'));
-  markCheckpointAction(paths, tag);
+  const checkpoint = checkpointArg(str(values, 'checkpoint'));
+  const { paths, config, registry } = openStore();
+  assertCheckpoint({ paths, config, registry }, tag, checkpoint);
+  markCheckpointAction(paths, tag, checkpoint);
   return { data: { message: CHECKPOINT_MESSAGES.deferred } };
 }
 

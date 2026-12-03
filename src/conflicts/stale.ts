@@ -5,6 +5,7 @@ export interface StaleEndpoint {
   id: string;
   recorded: number;
   current: number;
+  reason: 'meaning' | 'merged';
 }
 
 export interface StaleRelation {
@@ -25,7 +26,8 @@ export function staleEndpoints(registry: Registry, relation: YamlMap): StaleEndp
     if (rec === null) continue;
     const recorded = Number(end.meaning_version);
     const current = Number(rec.entity.meaning_version);
-    if (current > recorded) out.push({ id, recorded, current });
+    if (rec.entity.status === 'merged') out.push({ id, recorded, current, reason: 'merged' });
+    else if (current > recorded) out.push({ id, recorded, current, reason: 'meaning' });
   }
   return out;
 }

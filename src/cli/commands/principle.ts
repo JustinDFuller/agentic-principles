@@ -2,7 +2,8 @@ import { now } from '../../foundation/clock.ts';
 import { createDraft } from '../../drafts/drafts.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { normalizeId } from '../../records/ids.ts';
-import { SCHEMAS, SCOPE_LEVELS, firmnessIssues, validate, type ScopeLevel } from '../../records/schema.ts';
+import { SCHEMAS, SCOPE_LEVELS, firmnessIssues, multilineIssues, validate, type ScopeLevel } from '../../records/schema.ts';
+import { cardChoiceNext } from '../../gate/gate.ts';
 import type { Registry, ResolvedRecord } from '../../store/registry.ts';
 import { findSimilar, slugify } from '../../drafts/similar.ts';
 import { MESSAGES, describeChange } from '../../vocabulary/vocabulary.ts';
@@ -16,6 +17,11 @@ const SEMANTIC_FIELDS = ['statement', 'strength', 'applies_when', 'exceptions', 
 
 export function raiseInvalid(kind: 'principle' | 'term' | 'relation' | 'case', entity: YamlMap, what: string): void {
   const issues = validate(kind, entity);
+  if (issues.length > 0) throw new PrinciplesError('E_INVALID', `${what} is invalid`, { issues });
+}
+
+export function raiseMultiline(kind: 'principle' | 'term' | 'relation', input: YamlMap, what: string): void {
+  const issues = multilineIssues(kind, input);
   if (issues.length > 0) throw new PrinciplesError('E_INVALID', `${what} is invalid`, { issues });
 }
 
@@ -42,6 +48,7 @@ export function principleDraft(args: string[]): CommandResult {
   const firmReason = firmRaw === undefined ? undefined : requireText(firmRaw, '--firm-reason');
   const input = parseInput(readStdin(), 'principle draft', 'principle');
   onlyKeys(input, ['statement', 'rationale', 'applies_when', 'kind', 'strength', 'exceptions', 'examples', 'terms', 'resolver', 'quotes', 'evidence', 'origin', 'scope_level']);
+  raiseMultiline('principle', input, 'principle draft');
   const { paths, config, registry } = openStore();
 
   const level = (input.scope_level ?? 'user') as ScopeLevel;
@@ -109,7 +116,7 @@ export function principleDraft(args: string[]): CommandResult {
       similar,
       expires_at: draft.expires_at,
     },
-    next: [...commitNext(draft.token), ...(similar.length > 0 ? similar.map((s) => `Offer "refine ${s.id} instead" as an option`) : [])],
+    next: [...commitNext(draft.token), ...cardChoiceNext(config), ...(similar.length > 0 ? similar.map((s) => `Offer "refine ${s.id} instead" as an option`) : [])],
   };
 }
 
@@ -147,7 +154,8 @@ export function principleRevise(args: string[]): CommandResult {
   const firmReason = firmRaw === undefined ? undefined : requireText(firmRaw, '--firm-reason');
   const patch = parseInput(readStdin(), `principle revise ${positionals[0]} --expected-version ${expected}`, 'principle');
   onlyKeys(patch, ['statement', 'rationale', 'strength', 'applies_when', 'exceptions', 'examples', 'terms', 'resolver', 'quotes'], 'the patch');
-  const { paths, registry } = openStore();
+  raiseMultiline('principle', patch, 'principle revise');
+  const { paths, config, registry } = openStore();
   const current = loadTarget(registry, positionals[0]!, expected, 'principle');
   const id = String(current.entity.id);
 
@@ -232,7 +240,7 @@ export function principleRevise(args: string[]): CommandResult {
   });
   return {
     data: { token: draft.token, op: 'revise', change, changed_fields: changed, card: renderCard('principle', next, registry), expires_at: draft.expires_at },
-    next: commitNext(draft.token),
+    next: [...commitNext(draft.token), ...cardChoiceNext(config)],
   };
 }
 

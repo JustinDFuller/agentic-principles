@@ -82,6 +82,7 @@ They're checked when a command reads them (a session file when that session is u
 - A merge repoints its tombstones. At commit, every record whose successor is the merged principle X is moved to the target T (`successor.id`), with a history entry `successor moved to T by merging X`. X's own merge is written last, so a retry finds it only after the repoints. The draft's card lists those records (`Also points … at T, since they were merged into X`). Chains stay one hop.
 - Unattended sessions cannot approve. `commit`, `checkpoint commit` and `checkpoint correct` fail with `E_NEEDS_USER` when `CLAUDE_CODE_SESSION_ATTENDED=0`, or when the draft's session, or `--session`, is recorded as unattended. `session-start` records attendance on every source, including resume and clear. The SessionEnd `commit` policy is not an approval and still runs.
 - A draft file is read only if its token equals its file name and its fields have the expected types, including `pending`. Otherwise `E_STATE_DAMAGED`.
+- A draft or revision refuses a line break, carriage return, U+2028 or U+2029 in the fields the agent reads (`when.note`, a term's `definition`, `includes`, `excludes` and `examples`, a principle's `rationale`, `exceptions`, `examples[].text` and `applies_when.summary`). It is `E_INVALID` naming the field. Records already on disk are read as they are; doctor warns `MULTILINE_TEXT`.
 
 ### Locks
 Three lock files, each a regular file holding its owner's token:
@@ -108,20 +109,74 @@ The lock files are ignored by git. `init` writes `<store>/.gitignore` with `.pri
 ### Conflicts
 - Precedence comes only from recorded relations and meta-principles.
 - With no applicable rule, the result is `unresolved` and the user decides. No default, scope order or strength order is assumed.
+- Conditions are compared by what they imply, with tags lowercased. A relation whose condition is narrower than another's wins over it. A `tension` applies only when its `when` holds or needs judgment, like `precedes`.
 
 ### Checkpoints
 - Every id the agent cites is an active principle. If one isn't, nothing is recorded, and the error names the ids.
 - Every journal entry in a checkpoint still resolves to a principle.
 - Each principle counts toward maturity at most once per session.
 - A checkpoint counts as reviewed only after `checkpoint commit`, `correct` or `defer`. Running `checkpoint show` doesn't count.
-- `commit`, `correct` and `defer` need `--checkpoint <id>`, the id from the `show` the user answered. A stale id is `E_VERSION_CONFLICT`.
-- `correct` only applies to a principle in the checkpoint, and writes to the session that recorded the use.
-- A `relation` whose endpoint changed meaning after it was recorded is stale. `resolve` returns `needs_judgment` (`stale_rule`) for it, and doctor warns `STALE_RELATION`.
+- The checkpoint id is the first 12 hex characters of a hash over the entries (key, meaning version, status, statement hash), the promotions and the firming offers. The rendered text is not hashed. The text ends with a `Checkpoint <id>` line.
+- `commit`, `correct` and `defer` need `--checkpoint <id>`, the id from the `show` the user answered. A stale id is `E_VERSION_CONFLICT`. Each one records the id it acted on in the session.
+- An entry's key is `<session>:<principle>`. `correct` and `commit --except` take keys. A bare principle id works only when exactly one entry has it; otherwise `E_INVALID` lists the keys.
+- `correct` only applies to an entry in the checkpoint, and writes to the session that recorded the use.
+- A `relation` is stale when an endpoint changed meaning after it was recorded, or when an endpoint was merged. If a stale `precedes` or `tension` relation touches either principle and its `when` isn't false here, `resolve` returns `needs_judgment` (`stale_rule`) before anything else. Stale relations are never used for chains, refinement or meta-principle order. doctor warns `STALE_RELATION`.
 
 ### Claude Code adapter
 - Hook stdin is valid hook JSON with a `session_id`.
+- **Text the agent reads is one line per field.** Renderers collapse every run of whitespace in a record field, including line breaks, to one space.
 - **Hooks never block a session for an error.** A violation prints one `systemMessage` that names it and the fix. Not being set up is a normal state: one notice at startup, then silence.
 - **Whether a session is attended is decided by the adapter, from Claude Code's environment, not by the model.**
+
+## Codes
+
+Every error code and every doctor issue code. A `--fix` column of "yes" means `doctor --fix` repairs it.
+
+| Error code | Exit | Meaning |
+|---|---|---|
+| `E_USAGE` | 1 | A command, flag or stdin value is wrong. |
+| `E_INVALID` | 2 | A record, draft, patch or setting is not valid; `errors` names each field. |
+| `E_YAML` | 2 | Stdin or a store file is not valid YAML in the supported subset. |
+| `E_FIRM_TOO_EARLY` | 2 | A new or weakened principle is firm (must, always, never) before it has been tested. |
+| `E_STORE_INVARIANT` | 2 | The store breaks an invariant; `doctor` lists each problem. |
+| `E_STATE_DAMAGED` | 2 | A session, journal or draft file does not parse; deleting it is the fix. |
+| `E_INDEX` | 2 | The derived index cannot be read or written; deleting it is the fix. |
+| `E_NOT_FOUND` | 3 | No record or checkpoint entry matches the id. |
+| `E_NOT_INITIALIZED` | 3 | No store is set up here. |
+| `E_VERSION_CONFLICT` | 4 | The record or checkpoint changed since it was read. |
+| `E_ID_EXISTS` | 4 | A store already exists at that path, or a record already holds that id. |
+| `E_ALREADY_EXISTS` | 4 | A term with that name already exists. |
+| `E_LOCKED` | 4 | Another command held a lock past the deadline. |
+| `E_NEEDS_USER` | 5 | An approval is needed from an attended user. |
+| `E_READ_ONLY` | 10 | The source is read-only (an index, or a source without write support). |
+| `E_SCOPE_MISMATCH` | 10 | A record's scope does not match the source it is written to. |
+| `E_NO_WRITABLE_SOURCE` | 10 | No primary source is configured for the record's scope. |
+| `E_INTERNAL` | 10 | An unexpected failure; the message says what. |
+
+| Doctor code | Severity | `--fix` | Meaning |
+|---|---|---|---|
+| `E_YAML` | error | no | A store file does not parse. |
+| `E_INVALID` | error | no | A record fails its schema. |
+| `MISSING_STORE` | error | no | The store directory does not exist. |
+| `MISSING_SOURCE` | error | no | `SOURCE.yaml` is missing, so the store cannot be identified. |
+| `INVALID_SOURCE` | error | no | `SOURCE.yaml` has a bad field. |
+| `UNPARSEABLE` | error | no | A record file does not parse. |
+| `UNREADABLE` | error | no | A file cannot be read. |
+| `INVALID` | error | no | A record fails its schema, as seen by the store invariants. |
+| `MISSING_ID` | error | no | A record has no string `id`. |
+| `COLLISION` | error | no | One id names unrelated records in two sources. |
+| `DANGLING_REFERENCE` | error | no | A reference names a record that does not exist. |
+| `INDEX_DAMAGED` | error | no | The index file is damaged; deleting it rebuilds it. |
+| `SUCCESSOR_CYCLE` | error | no | Merge successors loop or go past 5 hops. |
+| `LEDGER_DAMAGED` | error | no | A ledger file or line is not valid. |
+| `LOCK_NOT_IGNORED` | warning | yes | `.gitignore` does not ignore the lock files. |
+| `LOCK_LEFTOVER` | warning | yes | A lock or break file was left by an interrupted command. |
+| `TEMP_FILE` | warning | yes | A temporary file was left by an interrupted write. |
+| `FILENAME_DRIFT` | warning | yes, when the right name is free | A record file is not named the way its backend would name it. |
+| `SYMLINKED_DIRECTORY` | warning | no | The store or a record folder is a symbolic link. |
+| `UNKNOWN_KEY` | warning | no | A record has a top-level key the schema does not know; it is kept. |
+| `MULTILINE_TEXT` | warning | no | A field the agent reads has a line break or U+2028/U+2029. |
+| `STALE_RELATION` | warning | no | A relation's endpoint changed meaning or was merged after it was recorded. |
 
 ## Accepted risks
 - A recycled pid on the same host can hold a dead lock for up to 10 minutes, until it is stale by age.

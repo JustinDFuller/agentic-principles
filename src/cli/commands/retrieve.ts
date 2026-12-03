@@ -1,5 +1,5 @@
 import { PrinciplesError } from '../../foundation/errors.ts';
-import { ensureSession, markInjected, markPairLines } from '../../sessions/sessions.ts';
+import { ensureSession, lineDigest, markInjected, markPairLines } from '../../sessions/sessions.ts';
 import { detectCue, detectRequirementCue, promptTags, searchPrinciples, searchTerms } from '../../retrieval/retrieve.ts';
 import { renderPairResolved, renderPairsHeader, renderPairUnresolved } from '../../vocabulary/protocol-card.ts';
 import { resolveConflict } from '../../conflicts/resolve.ts';
@@ -94,7 +94,7 @@ export function selectRelevant(open: Open, tag: string, prompt: string, topK: nu
       candidates.push({ key: pairKey(a, b), line, pair: { a, b, result: data.result, message: data.message } });
     }
   }
-  const fresh = candidates.filter((c) => session.pairs?.[c.key] !== c.line);
+  const fresh = candidates.filter((c) => session.pairs?.[c.key] !== lineDigest(c.line));
 
   const header = renderPairsHeader();
   const kept: typeof fresh = [];

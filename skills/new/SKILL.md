@@ -1,7 +1,7 @@
 ---
 description: "Find out, word and record one of the user's principles. Use when the user corrects you, states a preference (\"always\", \"never\", \"I prefer\"), when a choice depends on values or taste, when your default may differ from what the user considers good, when the principles gate returns action elicit, or when the user asks to record or change a principle."
 argument-hint: "[what the principle is about]"
-allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/principles *)", "AskUserQuestion", "Read"]
+allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/principles gate *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles principle draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles principle revise *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles term draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles case draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles commit *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles draft discard *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles search *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles show *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles status *)", "AskUserQuestion", "Read"]
 ---
 
 Find out, word and record one of the user's principles. The CLI is `${CLAUDE_PLUGIN_ROOT}/principles`; it is written as `principles` below. Every command prints one JSON object. Read `ok`, `data`, `errors[0].code` and `next[]`, and follow `next[]`.
@@ -84,13 +84,13 @@ Use AskUserQuestion with one question:
   4. `Just this case`.
 
   Each option with a draft has `preview` set to that draft's `data.card`, exactly as given. Labels are 1–5 words.
-- **(Recommended):** add it to a label only if a stored principle or the user's quoted words support that option. When you do, name the basis in its description, for example "per P-XXXXXXX" or "per your words: …". Otherwise recommend nothing.
+- **(Recommended):** follow the recommend line in `next[]` from the draft or revise command.
 
 **No AskUserQuestion, or `data.halt` is true:** end your reply with `Principle check:`, the situation, each draft's `data.card` pasted verbatim in a code block, and numbered options. Do nothing after that.
 
 ## 5. Answer
 
-- **They picked a card:** run `principles commit <that D-token> --approved`. If they added a note, add `--approval-quote "<their note>"`. Paste `data.message` verbatim.
+- **They picked a card:** follow the confirm line in `next[]` from the draft or revise command. Once it's satisfied, run `principles commit <that D-token> --approved`. If they added a note, add `--approval-quote "<their note>"`. Paste `data.message` verbatim.
 - **Their note changes the wording:** draft again with the change (§3) and ask again with the new card. Never commit wording they haven't seen.
 - **`Refine P-… instead`:** run `principles show <id>`, then `principles principle revise <id> --expected-version <version>` with the change, and ask again with the revised card.
 - **`It's a requirement`:** follow `route_requirement` from §1: offer to add it to the plan or spec, then ask once why they want it.

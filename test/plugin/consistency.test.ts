@@ -82,6 +82,40 @@ describe('plugin consistency', () => {
     assert.deepEqual([...missing].sort(), [...KNOWN_MISSING].sort());
   });
 
+  function allowedTools(file: string): string[] {
+    const line = read(file).split('\n').find((l) => l.startsWith('allowed-tools:'));
+    assert.ok(line, `${file} has no allowed-tools`);
+    return JSON.parse(line.slice('allowed-tools:'.length).trim()) as string[];
+  }
+
+  function principlesRules(file: string): string[] {
+    return allowedTools(file).flatMap((rule) => {
+      const m = /^Bash\(\$\{CLAUDE_PLUGIN_ROOT\}\/principles ([a-z][a-z -]*?) \*\)$/.exec(rule);
+      return m ? [m[1]!] : [];
+    });
+  }
+
+  it('every principles command a skill uses is allowed by one of that skill\'s own Bash rules', () => {
+    for (const f of skills) {
+      const rules = principlesRules(f);
+      for (const p of phrases(f)) {
+        const path = commandPath(p);
+        if (path === undefined) continue;
+        assert.ok(
+          rules.some((r) => path === r || path.startsWith(`${r} `)),
+          `${f}: "principles ${path}" is not allowed by its own allowed-tools; generic principles * does not count`,
+        );
+      }
+    }
+  });
+
+  it('no skill grants bare Edit or Write', () => {
+    for (const f of skills) {
+      const tools = allowedTools(f);
+      assert.ok(!tools.includes('Edit') && !tools.includes('Write'), f);
+    }
+  });
+
   it('every flag after a command phrase is a flag of that command (nearest phrase on the line wins)', () => {
     const unknown = new Set<string>();
     for (const f of [...files, 'src/vocabulary/protocol-card.ts']) {

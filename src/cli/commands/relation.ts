@@ -9,7 +9,7 @@ import type { YamlMap, YamlValue } from '../../foundation/yaml.ts';
 import { asList, onlyKeys, openStore, parseCmd, parseInput, readStdin, requireText, requireVersion, sessionFlag, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { PLACEHOLDER, commitNext, renderCard, truncateSummary } from '../records.ts';
-import { loadTarget } from './principle.ts';
+import { loadTarget, raiseMultiline } from './principle.ts';
 
 function endpoint(registry: Registry, raw: unknown, field: 'from' | 'to'): { id: string; meaning_version: number } {
   const id = typeof raw === 'string' ? normalizeId(raw) : null;
@@ -33,6 +33,7 @@ export function relationDraft(args: string[]): CommandResult {
   const session = sessionFlag(str(values, 'session'));
   const input = parseInput(readStdin(), 'relation draft', 'relation');
   onlyKeys(input, ['type', 'from', 'to', 'when', 'rationale', 'case']);
+  raiseMultiline('relation', input, 'relation draft');
   const { paths, config, registry } = openStore();
   if (typeof input.type !== 'string' || !(RELATION_TYPES as readonly string[]).includes(input.type)) {
     throw new PrinciplesError('E_INVALID', `type must be one of: ${RELATION_TYPES.join(', ')}`, { field: 'type' });

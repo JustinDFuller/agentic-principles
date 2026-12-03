@@ -8,7 +8,7 @@ import type { YamlMap, YamlValue } from '../../foundation/yaml.ts';
 import { asList, asMap, onlyKeys, openStore, parseCmd, parseInput, readStdin, requireText, requireVersion, sessionFlag, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { PLACEHOLDER, buildQuotes, commitNext, renderCard, stable, truncateSummary } from '../records.ts';
-import { loadTarget } from './principle.ts';
+import { loadTarget, raiseMultiline } from './principle.ts';
 
 const SEMANTIC_FIELDS = ['term', 'definition', 'includes', 'excludes'];
 
@@ -22,6 +22,7 @@ export function termDraft(args: string[]): CommandResult {
   const session = sessionFlag(str(values, 'session'));
   const input = parseInput(readStdin(), 'term draft', 'term');
   onlyKeys(input, ['term', 'definition', 'includes', 'excludes', 'examples', 'quotes', 'origin']);
+  raiseMultiline('term', input, 'term draft');
   const { paths, config, registry } = openStore();
   const primary = registry.primaryFor('user');
   const existing = registry.list('term');
@@ -78,6 +79,7 @@ export function termRevise(args: string[]): CommandResult {
   const session = sessionFlag(str(values, 'session'));
   const patch = parseInput(readStdin(), `term revise ${positionals[0]} --expected-version ${expected}`, 'term');
   onlyKeys(patch, ['term', 'definition', 'includes', 'excludes', 'examples', 'quotes'], 'the patch');
+  raiseMultiline('term', patch, 'term revise');
   const { paths, registry } = openStore();
   const current = loadTarget(registry, positionals[0]!, expected, 'term');
   const id = String(current.entity.id);

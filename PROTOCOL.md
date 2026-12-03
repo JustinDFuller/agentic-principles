@@ -119,7 +119,7 @@ When a hook adds `Possible correction or preference: …` to the context, treat 
 - **Cite.** Whenever you apply a principle, cite it with the exact `cite` string: `Applying P-…: "…"` for a workshop principle, `[P-…]` otherwise. The harness records citations in the session journal.
 - **Checkpoint.** Before ending a turn in which you cited a workshop or tested principle, run `principles checkpoint show --session <S-tag>`. If `data.due` is true, paste `data.text` and ask with `data.options`:
   - "Looks right — save": `principles checkpoint commit --session <S-tag> --checkpoint <data.checkpoint_id> --approved`. Add `--promote <ids>` only for promotions the user accepted.
-  - "Something's wrong": ask which use was wrong, then `principles checkpoint correct <id> --session <S-tag> --checkpoint <data.checkpoint_id>` and follow `next`.
+  - "Something's wrong": ask which use was wrong, then correct one entry at a time with its key: `principles checkpoint correct <key> --session <S-tag> --checkpoint <data.checkpoint_id>`. After each one, run `principles checkpoint show --session <S-tag>` again and use its new `data.checkpoint_id`. Follow `next`.
   - "Review later": `principles checkpoint defer --session <S-tag> --checkpoint <data.checkpoint_id>`.
 - **Promotion.** When the checkpoint says `Ready to promote`, ask whether to promote. When it says `Firmer version available`, offer a firmer wording as a principle check (`principles principle revise <id> --firming`).
 

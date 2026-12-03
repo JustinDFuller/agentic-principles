@@ -43,7 +43,8 @@ export interface PairResolvedInput {
 
 export function renderPairResolved(p: PairResolvedInput): string {
   if (p.judgment.length === 0) return `If both apply here: ${p.message}. Follow ${p.winner}, and paste that Resolved line in your reply.`;
-  return `If both apply here: ${p.message}. Follow ${p.winner} only if: ${p.judgment.join('; ')}. If that doesn't hold here, treat it as unresolved: paste "Conflict: ${p.a} vs ${p.b}" and ask the user.`;
+  const judgment = p.judgment.map((j) => j.replace(/\s+/g, ' ').trim()).join('; ');
+  return `If both apply here: ${p.message}. Follow ${p.winner} only if: ${judgment}. If that doesn't hold here, treat it as unresolved: paste "Conflict: ${p.a} vs ${p.b}" and ask the user.`;
 }
 
 export function renderPairUnresolved(a: string, b: string): string {
@@ -74,8 +75,28 @@ export function renderStopConflictReason(a: string, b: string): string {
   return `The conflict between ${a} and ${b} is unresolved. Paste its Conflict line and ask the user (principles:resolve skill).`;
 }
 
-export function renderStopCheckpointReason(ids: string[], cli: string, tag: string, checkpointId: string, checkpointText: string, options: string[]): string {
-  return `You applied ${ids.join(', ')} this turn. End your reply with this principle checkpoint, pasted verbatim in a code block, then ask the user to choose: ${options.map((o) => `"${o}"`).join(', ')} (principles:checkpoint skill). After their answer, run ${cli} checkpoint commit, correct or defer with --session ${tag} --checkpoint ${checkpointId}. If the user is not here to answer, still paste it and list the options.\n\n${checkpointText}`;
+export interface StopCheckpointReasonInput {
+  ids: string[];
+  cli: string;
+  session: string;
+  checkpointId: string;
+  checkpointText: string;
+  options: string[];
+  keys: string[];
+}
+
+export function renderStopCheckpointReason(v: StopCheckpointReasonInput): string {
+  const at = `--session ${v.session} --checkpoint ${v.checkpointId}`;
+  return [
+    `You applied ${v.ids.join(', ')} this turn. End your reply with this principle checkpoint, pasted verbatim in a code block, then ask the user to choose: ${v.options.map((o) => `"${o}"`).join(', ')} (principles:checkpoint skill).`,
+    'After their answer, run one of these, with the checkpoint id from the checkpoint you pasted:',
+    `- "Looks right — save": ${v.cli} checkpoint commit ${at} --approved (add --promote <ids> only for the promotions the user accepted)`,
+    `- "Something's wrong": ${v.cli} checkpoint correct <key> ${at}, once per wrong use, with the user's note on stdin; keys: ${v.keys.join(', ')}. Then run ${v.cli} checkpoint show --session ${v.session} and use its new checkpoint_id`,
+    `- "Review later": ${v.cli} checkpoint defer ${at}`,
+    'If the user is not here to answer, still paste the checkpoint and list the options.',
+    '',
+    v.checkpointText,
+  ].join('\n');
 }
 
 export const PRE_COMPACT_MAX_CHARS = 1000;

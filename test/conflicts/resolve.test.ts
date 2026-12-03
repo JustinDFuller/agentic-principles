@@ -55,13 +55,13 @@ describe('resolve: inputs', () => {
     assert.throws(() => go(NONE, A, pid(3)), (e) => e instanceof PrinciplesError && e.code === 'E_INVALID');
   });
 
-  it('follows merges for the inputs and for edge endpoints', () => {
+  it('follows merges for the inputs, and a relation recorded for a merged principle is stale', () => {
     addP(3, { status: 'merged', successor: { id: A, kind: 'merged_into' } });
     const r1 = rel('precedes', pid(3), B);
     const r = go(NONE, pid(3), B);
-    assert.equal(r.data.result, 'resolved');
-    assert.equal(r.data.winner, A);
-    assert.deepEqual(r.data.via, [r1]);
+    assert.equal(r.data.result, 'needs_judgment');
+    assert.equal(r.data.reason, 'stale_rule');
+    assert.equal(r.data.message, `Conflict: ${A} vs ${B} — rule ${r1} was recorded for ${pid(3)}, which has since been merged; ask whether it still applies`);
   });
 });
 

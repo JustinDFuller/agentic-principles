@@ -199,20 +199,21 @@ describe('YAML line and paragraph separators (A8)', () => {
   });
   afterEach(() => sb.cleanup());
 
-  it('a rationale with U+2028 is stored as an escape and the store still lists', () => {
+  it('a rationale with U+2028 is refused at draft; a record that already holds the escape still lists, and doctor warns', () => {
     const body = JSON.stringify({
       statement: 'Prefer small changes.',
       rationale: 'Because a\u2028b is still one reason.',
       applies_when: { summary: 'Making changes' },
     });
     const d = sb.run(['principle', 'draft'], body);
-    assert.equal(d.env.ok, true);
-    const c = sb.run(['commit', d.env.data.token, '--approved']);
-    assert.equal(c.env.ok, true);
-    const text = readFileSync(sb.principleFile(c.env.data.id as string), 'utf8');
-    assert.ok(text.includes('\\u2028'));
-    assert.ok(!text.includes('\u2028'));
+    assert.equal(d.env.ok, false);
+    assert.equal(d.env.errors[0]!.code, 'E_INVALID');
+    assert.equal(d.env.errors[0]!.field, 'rationale');
+    const made = sb.commitPrinciple('Prefer small changes.');
+    const file = sb.principleFile(made);
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/^rationale: .*$/m, 'rationale: "Because a\\u2028b is still one reason."'));
     assert.equal(sb.run(['list']).env.ok, true);
+    assert.deepEqual(sb.run(['doctor']).env.data.issues.map((i: { code: string }) => i.code), ['MULTILINE_TEXT']);
   });
 
   it('a hand-written raw U+2028 is E_YAML: doctor reports it and exits 0, list is E_STORE_INVARIANT', () => {

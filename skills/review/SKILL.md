@@ -1,6 +1,6 @@
 ---
 description: "Review and tidy the user's principle store: held checkpoint entries, open drafts, store health, promotions, near-duplicates, and individual principles to revise, retire or merge. Run when the user asks to review their principles or runs /principles:review."
-allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/principles *)", "AskUserQuestion"]
+allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/principles status *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles pending *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles doctor *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles list *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles show *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles search *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles principle revise *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles principle retire *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles principle merge *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles commit *)", "AskUserQuestion"]
 ---
 
 Review the principle store with the user. The CLI is `${CLAUDE_PLUGIN_ROOT}/principles`; it is written as `principles` below. Nothing here changes the store without the user's yes.

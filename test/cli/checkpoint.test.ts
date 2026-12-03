@@ -32,6 +32,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
   };
   const showData = (session: string) => sb.run(['checkpoint', 'show', '--session', session]).env.data;
   const cp = (session: string): string => showData(session).checkpoint_id;
+  const idLine = (id: string): string => `Checkpoint ${id}`;
 
   it('journal record reads cited ids from stdin and reports what it recorded', () => {
     record(S1, t);
@@ -55,8 +56,9 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     const cp = sb.run(['checkpoint', 'show', '--session', S1]);
     assert.equal(cp.env.data.due, false);
     assert.equal(cp.env.data.auto_logged_count, 1);
-    assert.equal(cp.env.data.text, 'Principle checkpoint — nothing to review\n  Auto-logged: 1 uses of stable principles');
-    assert.equal(sb.run(['checkpoint', 'show', '--session', S2]).env.data.text, 'Principle checkpoint — nothing to review');
+    assert.equal(cp.env.data.text, `Principle checkpoint — nothing to review\n  Auto-logged: 1 uses of stable principles\n${idLine(cp.env.data.checkpoint_id)}`);
+    const other = sb.run(['checkpoint', 'show', '--session', S2]).env.data;
+    assert.equal(other.text, `Principle checkpoint — nothing to review\n${idLine(other.checkpoint_id)}`);
   });
 
   it('checkpoint show renders exactly the specified text', () => {
@@ -71,6 +73,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
         `    "${WORKSHOP}"`,
         `  Applied  ${t}  (tested)`,
         `    "${TESTED}"`,
+        idLine(r.env.data.checkpoint_id),
       ].join('\n'),
     );
     assert.equal(r.env.data.due, true);
@@ -85,7 +88,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     const now = sb.run(['checkpoint', 'show', '--session', S1]);
     assert.equal(
       now.env.data.text,
-      ['Principle checkpoint — this turn', `  Applied  ${t}  (tested)`, `    "${TESTED}"`, '    where: src/deep/path.ts'].join('\n'),
+      ['Principle checkpoint — this turn', `  Applied  ${t}  (tested)`, `    "${TESTED}"`, '    where: src/deep/path.ts', idLine(now.env.data.checkpoint_id)].join('\n'),
     );
     sb.hook('prompt', { session_id: 'one', prompt: 'x' });
     assert.match(sb.run(['checkpoint', 'show', '--session', S1]).env.data.text, /^Principle checkpoint — since your last review\n/);
@@ -137,7 +140,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     record(S3, w);
     const show = sb.run(['checkpoint', 'show', '--session', S3]);
     assert.deepEqual(show.env.data.promotions, [{ id: w, from: 'workshop', to: 'tested', confirmed: 3, sessions: 3, requires_save: true }]);
-    assert.match(show.env.data.text, new RegExp(`  Ready to promote: ${w} — 3 confirmed uses → tested, if you save this checkpoint$`));
+    assert.match(show.env.data.text, new RegExp(`  Ready to promote: ${w} — 3 confirmed uses → tested, if you save this checkpoint\\nCheckpoint [0-9a-f]{12}$`));
     assert.deepEqual(show.env.data.firming_offers, []);
 
     const c = sb.run(['checkpoint', 'commit', '--session', S3, '--checkpoint', cp(S3), '--approved', '--promote', w]);
@@ -231,7 +234,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     const show = sb.run(['checkpoint', 'show', '--session', S2]);
     assert.equal(show.env.data.entries.length, 3);
     assert.match(show.env.data.text, /^Principle checkpoint — since your last review\n/);
-    assert.match(show.env.data.text, /\n  Held from earlier sessions: 2 entries$/);
+    assert.match(show.env.data.text, /\n  Held from earlier sessions: 2 entries\nCheckpoint [0-9a-f]{12}$/);
     const c = sb.run(['checkpoint', 'commit', '--session', S2, '--checkpoint', cp(S2), '--approved']);
     assert.equal(c.env.data.confirmed, 3);
     assert.equal(sb.run(['pending']).env.data.held_count, 0);
@@ -332,11 +335,11 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     const r = showData(S1);
     assert.deepEqual([r.entries.length, r.due], [0, true]);
     assert.deepEqual(r.promotions, [{ id: w, from: 'workshop', to: 'tested', confirmed: 3, sessions: 3 }]);
-    assert.equal(r.text, `Principle checkpoint — promotions ready\n  Ready to promote: ${w} — 3 confirmed uses → tested`);
+    assert.equal(r.text, `Principle checkpoint — promotions ready\n  Ready to promote: ${w} — 3 confirmed uses → tested\n${idLine(r.checkpoint_id)}`);
     const c = sb.run(['checkpoint', 'commit', '--session', S1, '--checkpoint', r.checkpoint_id, '--approved', '--promote', w]);
     assert.equal(c.status, 0, c.stdout);
     const after = showData(S1);
-    assert.deepEqual([after.due, after.text], [false, 'Principle checkpoint — nothing to review']);
+    assert.deepEqual([after.due, after.text], [false, `Principle checkpoint — nothing to review\n${idLine(after.checkpoint_id)}`]);
   });
 
   it('checkpoint.review=session_end: deferred uses are not due, and session end holds them', () => {
@@ -347,5 +350,70 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.deepEqual([shown.entries.length, shown.due], [0, false]);
     sb.run(['checkpoint', 'session-end', '--session', S1]);
     assert.deepEqual(sb.run(['pending']).env.data.held_ids, [w]);
+  });
+
+  it('a semantic revise of a shown principle changes the checkpoint id, and the old id is refused', () => {
+    record(S1, w);
+    const old = cp(S1);
+    const version = sb.run(['show', w]).env.data.version;
+    const rev = sb.run(['principle', 'revise', w, '--expected-version', String(version)], 'statement: Prefer deleting dead code, after a review.\n');
+    assert.equal(rev.status, 0, rev.stdout);
+    assert.equal(sb.run(['commit', rev.env.data.token, '--approved']).status, 0);
+    assert.notEqual(cp(S1), old);
+    const c = sb.run(['checkpoint', 'commit', '--session', S1, '--checkpoint', old, '--approved']);
+    assert.equal(c.env.errors[0]!.code, 'E_VERSION_CONFLICT');
+    assert.equal(sb.ledger().length, 0);
+  });
+
+  it('an empty checkpoint and one with only a promotion have different ids', () => {
+    const empty = cp(S1);
+    for (const s of [S1, S2, S3]) {
+      record(s, w);
+      assert.equal(sb.run(['checkpoint', 'commit', '--session', s, '--checkpoint', cp(s), '--approved']).status, 0);
+    }
+    const promotion = showData(S1);
+    assert.deepEqual([promotion.entries.length, promotion.promotions.length], [0, 1]);
+    assert.notEqual(promotion.checkpoint_id, empty);
+  });
+
+  it('the same principle held from two sessions is corrected one entry at a time, by its key', () => {
+    sb.run(['journal', 'record', '--session', S1, '--where', 'first use', w]);
+    assert.equal(sb.run(['checkpoint', 'session-end', '--session', S1]).status, 0);
+    sb.run(['journal', 'record', '--session', S2, '--where', 'second use', w]);
+    const before = showData(S2);
+    assert.deepEqual(before.entries.map((e: { key: string }) => e.key).sort(), [`${S1}:${w}`, `${S2}:${w}`].sort());
+    const r = sb.run(['checkpoint', 'correct', `${S2}:${w}`, '--session', S2, '--checkpoint', before.checkpoint_id], 'wrong here');
+    assert.equal(r.status, 0, r.stdout);
+    const after = showData(S2);
+    assert.deepEqual(after.entries.map((e: { key: string; where: string }) => [e.key, e.where]), [[`${S1}:${w}`, 'first use']]);
+    const first = showData(S1);
+    assert.deepEqual(first.entries.map((e: { key: string; where: string }) => [e.key, e.where]), [[`${S1}:${w}`, 'first use']]);
+    assert.deepEqual(sb.ledger().map((e) => [e.id, e.outcome, e.session]), [[w, 'corrected', S2]]);
+  });
+
+  it('a bare principle id that names two entries is E_INVALID and lists their keys', () => {
+    sb.run(['journal', 'record', '--session', S1, '--where', 'first use', w]);
+    assert.equal(sb.run(['checkpoint', 'session-end', '--session', S1]).status, 0);
+    sb.run(['journal', 'record', '--session', S2, '--where', 'second use', w]);
+    const shown = showData(S2);
+    const r = sb.run(['checkpoint', 'correct', w, '--session', S2, '--checkpoint', shown.checkpoint_id], 'wrong here');
+    assert.equal(r.status, 2, r.stdout);
+    assert.equal(r.env.errors[0]!.code, 'E_INVALID');
+    assert.ok(r.env.errors[0]!.message.includes(`${S1}:${w}`) && r.env.errors[0]!.message.includes(`${S2}:${w}`));
+    const ex = sb.run(['checkpoint', 'commit', '--session', S2, '--checkpoint', shown.checkpoint_id, '--approved', '--except', w]);
+    assert.equal(ex.env.errors[0]!.code, 'E_INVALID');
+    assert.equal(sb.ledger().length, 0);
+  });
+
+  it('--except takes a key, and names exactly that entry', () => {
+    sb.run(['journal', 'record', '--session', S1, '--where', 'first use', w]);
+    assert.equal(sb.run(['checkpoint', 'session-end', '--session', S1]).status, 0);
+    sb.run(['journal', 'record', '--session', S2, '--where', 'second use', w]);
+    const shown = showData(S2);
+    const c = sb.run(['checkpoint', 'commit', '--session', S2, '--checkpoint', shown.checkpoint_id, '--approved', '--except', `${S1}:${w}`]);
+    assert.equal(c.status, 0, c.stdout);
+    assert.equal(c.env.data.confirmed, 1);
+    assert.deepEqual(showData(S1).entries.map((e: { key: string }) => e.key), [`${S1}:${w}`]);
+    assert.deepEqual(sb.ledger().map((e) => [e.id, e.outcome, e.session]), [[w, 'confirmed', S2]]);
   });
 });

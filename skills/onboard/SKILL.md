@@ -1,6 +1,6 @@
 ---
 description: "Set up agentic-principles for this user: explain the cards, create their principle store (only with consent), choose autonomy settings, and import principles they already wrote down. Run when the user asks to set up or onboard, or runs /principles:onboard."
-allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/principles *)", "Bash(mkdir -p *)", "Bash(ln -s *)", "AskUserQuestion", "Read", "Edit", "Write"]
+allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/principles init *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles status *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles legend *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles settings show *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles settings set *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles term draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles principle draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles relation draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles commit *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles draft discard *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles render *)", "Bash(mkdir -p ~/.local/bin)", "Bash(ln -s ${CLAUDE_PLUGIN_ROOT}/principles ~/.local/bin/principles)", "Edit(~/.claude/settings.json)", "Edit(.claude/settings.local.json)", "Write(~/.claude/settings.json)", "Write(.claude/settings.local.json)", "Read", "AskUserQuestion"]
 ---
 
 Set up agentic-principles. The CLI is `${CLAUDE_PLUGIN_ROOT}/principles`; it is written as `principles` below. Every command prints one JSON object. Follow its `next[]`.

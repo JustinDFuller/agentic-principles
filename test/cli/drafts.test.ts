@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { GATE_NEXT } from '../../src/vocabulary/vocabulary.ts';
 import { Sandbox } from './harness.ts';
 
 const BODY = (statement: string, extra = '') =>
@@ -183,5 +184,15 @@ describe('draft and commit', () => {
     const list = sb.run(['draft', 'list']);
     assert.equal(list.status, 0);
     assert.deepEqual(list.env.data.drafts.map((x: { token: string }) => x.token), [d.env.data.token]);
+  });
+
+  it('confirm.mode=two_step: principle draft and revise carry the two-step line in next[]', () => {
+    assert.equal(sb.run(['settings', 'set', 'confirm.mode', 'two_step']).status, 0);
+    const d = sb.run(['principle', 'draft'], BODY('Prefer deleting dead code over hiding it.'));
+    assert.ok(d.env.next.includes(GATE_NEXT.confirm.two_step), d.stdout);
+    const id = sb.commitPrinciple('Prefer keeping tests close to the code.');
+    const version = sb.run(['show', id]).env.data.version;
+    const r = sb.run(['principle', 'revise', id, '--expected-version', String(version)], 'statement: Prefer keeping tests next to the code they cover.\n');
+    assert.ok(r.env.next.includes(GATE_NEXT.confirm.two_step), r.stdout);
   });
 });

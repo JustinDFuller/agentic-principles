@@ -66,65 +66,38 @@ export function evalWhen(when: YamlMap, ctx: ResolveContext): Tri {
   return typeof when.note === 'string' && when.note !== '' ? 'judgment' : 'true';
 }
 
-type Order = 'equal' | 'narrower' | 'looser' | 'incomparable';
-type Restriction = Set<string> | null;
-
-function restriction(list: string[], absent: Restriction): Restriction {
-  return list.length > 0 ? new Set(list) : absent;
+function lowerSet(list: string[]): Set<string> {
+  return new Set(list.map((t) => t.toLowerCase()));
 }
 
-function subsetOf(a: Restriction, b: Restriction): boolean {
-  if (b === null) return true;
-  if (a === null) return false;
+function subsetOf<T>(a: Set<T>, b: Set<T>): boolean {
   return [...a].every((t) => b.has(t));
-}
-
-function compareRestrictions(x: Restriction, y: Restriction): Order {
-  const xWithin = subsetOf(x, y);
-  const yWithin = subsetOf(y, x);
-  if (xWithin && yWithin) return 'equal';
-  if (xWithin) return 'narrower';
-  if (yWithin) return 'looser';
-  return 'incomparable';
-}
-
-function compareNotes(x: string | undefined, y: string | undefined): Order {
-  if (x === y) return 'equal';
-  if (x === undefined) return 'looser';
-  if (y === undefined) return 'narrower';
-  return 'incomparable';
-}
-
-function invert(o: Order): Order {
-  if (o === 'narrower') return 'looser';
-  if (o === 'looser') return 'narrower';
-  return o;
 }
 
 function noteText(when: YamlMap): string | undefined {
   return typeof when.note === 'string' && when.note !== '' ? when.note : undefined;
 }
 
-function conditionOrders(x: YamlMap, y: YamlMap): Order[] {
-  return [
-    compareRestrictions(restriction(strList(x.tags_any), null), restriction(strList(y.tags_any), null)),
-    invert(compareRestrictions(restriction(strList(x.tags_all), new Set()), restriction(strList(y.tags_all), new Set()))),
-    compareRestrictions(restriction(strList(x.projects), null), restriction(strList(y.projects), null)),
-    compareNotes(noteText(x), noteText(y)),
-  ];
-}
-
-function atLeastAsNarrow(x: Edge, y: Edge): boolean {
-  return conditionOrders(x.when, y.when).every((o) => o === 'equal' || o === 'narrower');
+function implies(x: YamlMap, y: YamlMap): boolean {
+  const xProjects = new Set(strList(x.projects));
+  const yProjects = new Set(strList(y.projects));
+  const xAll = lowerSet(strList(x.tags_all));
+  const yAll = lowerSet(strList(y.tags_all));
+  const xAny = lowerSet(strList(x.tags_any));
+  const yAny = lowerSet(strList(y.tags_any));
+  const projects = yProjects.size === 0 || (xProjects.size > 0 && subsetOf(xProjects, yProjects));
+  const all = subsetOf(yAll, xAll);
+  const any = yAny.size === 0 || [...xAll].some((t) => yAny.has(t)) || (xAny.size > 0 && subsetOf(xAny, yAny));
+  const note = noteText(y) === undefined || noteText(x) === noteText(y);
+  return projects && all && any && note;
 }
 
 function narrower(x: Edge, y: Edge): boolean {
-  const orders = conditionOrders(x.when, y.when);
-  return orders.every((o) => o === 'equal' || o === 'narrower') && orders.some((o) => o === 'narrower');
+  return implies(x.when, y.when) && !implies(y.when, x.when);
 }
 
 function mostSpecific(edges: Edge[]): Edge | undefined {
-  return edges.find((x) => edges.every((y) => y === x || atLeastAsNarrow(x, y)));
+  return edges.find((x) => edges.every((y) => y === x || implies(x.when, y.when)));
 }
 
 function noteOf(e: Edge): string[] {
@@ -221,12 +194,13 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
     message: `${MARKERS.conflict(A, B)} — ${text}`,
   });
 
-  const between = edges.filter((e) => (e.from === A && e.to === B) || (e.from === B && e.to === A));
-  const staleRule = between.find((e) => e.stale.length > 0 && evalWhen(e.when, ctx) !== 'false');
+  const touching = edges.filter((e) => [A, B].includes(e.from) || [A, B].includes(e.to));
+  const staleRule = touching.find((e) => (e.type === 'precedes' || e.type === 'tension') && e.stale.length > 0 && evalWhen(e.when, ctx) !== 'false');
   if (staleRule !== undefined) {
-    return open('needs_judgment', 'stale_rule', CONFLICT_REASONS.stale_rule(staleRule.id, staleRule.stale[0]!.id));
+    return open('needs_judgment', 'stale_rule', CONFLICT_REASONS.stale_rule(staleRule.id, staleRule.stale[0]!));
   }
-  if (between.some((e) => e.type === 'tension')) return open('needs_judgment', 'tension', CONFLICT_REASONS.tension);
+  const between = edges.filter((e) => (e.from === A && e.to === B) || (e.from === B && e.to === A));
+  if (between.some((e) => e.type === 'tension' && evalWhen(e.when, ctx) !== 'false')) return open('needs_judgment', 'tension', CONFLICT_REASONS.tension);
 
   const kept = between.filter((e) => e.type === 'precedes' && evalWhen(e.when, ctx) !== 'false');
   const aOver = kept.filter((e) => e.from === A);
@@ -241,14 +215,14 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
     return open('unresolved', 'edge_conflict', CONFLICT_REASONS.edge_conflict);
   }
 
-  const live = edges.filter((e) => e.type === 'precedes' && evalWhen(e.when, ctx) === 'true');
+  const live = edges.filter((e) => e.type === 'precedes' && e.stale.length === 0 && evalWhen(e.when, ctx) === 'true');
   const ab = pathBetween(live, A, B);
   const ba = pathBetween(live, B, A);
   if (ab !== null && ba !== null) return open('unresolved', 'edge_conflict', CONFLICT_REASONS.edge_conflict);
   if (ab !== null) return resolved(A, ab, true, []);
   if (ba !== null) return resolved(B, ba, true, []);
 
-  const refines = edges.filter((e) => e.type === 'refines');
+  const refines = edges.filter((e) => e.type === 'refines' && e.stale.length === 0);
   const metas = registry
     .list('principle')
     .filter((r) => r.entity.status === 'active' && r.entity.kind === 'meta' && typeof map(r.entity.resolver).type === 'string')
@@ -289,7 +263,7 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
   };
 
   const metaIds = new Set(metas.map((m) => String(m.id)));
-  const metaEdges = edges.filter((e) => e.type === 'precedes' && metaIds.has(e.from) && metaIds.has(e.to) && evalWhen(e.when, ctx) !== 'false');
+  const metaEdges = edges.filter((e) => e.type === 'precedes' && e.stale.length === 0 && metaIds.has(e.from) && metaIds.has(e.to) && evalWhen(e.when, ctx) !== 'false');
   const tiers: YamlMap[][] = [];
   let remaining = [...metas].sort((x, y) => String(x.id).localeCompare(String(y.id)));
   while (remaining.length > 0) {

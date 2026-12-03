@@ -1,7 +1,7 @@
 ---
 description: "Settle a conflict between two of the user's principles. Use when two principles point different ways, when principles resolve or gate returns a conflict, or when the user runs /principles:resolve P-A P-B."
 argument-hint: "<P-A> <P-B>"
-allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/principles *)", "AskUserQuestion"]
+allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/principles resolve *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles gate *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles case draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles relation draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles commit *)", "AskUserQuestion"]
 ---
 
 Settle a conflict between two principles. The CLI is `${CLAUDE_PLUGIN_ROOT}/principles`; it is written as `principles` below. Nothing has built-in precedence: a conflict is decided only by relations or meta-principles the user recorded, or by asking the user.

@@ -9,7 +9,7 @@ import { staleRelations } from '../../conflicts/stale.ts';
 import { DOCTOR_MESSAGES, MESSAGES } from '../../vocabulary/vocabulary.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { recordKindOfId, type RecordKind } from '../../records/ids.ts';
-import { unknownTopLevelKeys, validate } from '../../records/schema.ts';
+import { multilineFieldsOf, unknownTopLevelKeys, validate } from '../../records/schema.ts';
 import { parseFrontMatter, parseYaml } from '../../foundation/yaml.ts';
 import { flag, parseCmd, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
@@ -195,6 +195,9 @@ export function scanSource(name: string, root: string, fix: boolean): { issues: 
     for (const i of validate(kind, data)) {
       issues.push({ severity: 'error', code: 'E_INVALID', source: name, locator, message: `${i.field ?? ''} ${i.message}`.trim(), fixable: false });
     }
+    for (const field of multilineFieldsOf(kind, data)) {
+      issues.push({ severity: 'warning', code: 'MULTILINE_TEXT', source: name, locator, message: DOCTOR_MESSAGES.multilineText(field), fixable: false });
+    }
     for (const k of unknownTopLevelKeys(kind, data)) {
       issues.push({ severity: 'warning', code: 'UNKNOWN_KEY', source: name, locator, message: `unknown top-level key "${k}" (kept when the record is rewritten)`, fixable: false });
     }
@@ -258,7 +261,7 @@ export function doctor(args: string[]): CommandResult {
     code: 'STALE_RELATION',
     source: r.source,
     locator: r.id,
-    message: MESSAGES.staleRelation(r.id, r.endpoints[0]!.id),
+    message: MESSAGES.staleEndpoint(r.id, r.endpoints[0]!),
     fixable: false,
   }));
   const allIssues = [...issues, ...invariantIssues, ...staleIssues];

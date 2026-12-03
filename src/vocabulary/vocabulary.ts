@@ -71,6 +71,10 @@ export function citedPrincipleIds(message: string): string[] {
 const WIDTH = 72;
 const LABEL_WIDTH = 11;
 
+export function flat(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
 export function wrap(text: string, width: number, indent: string): string[] {
   const words = text.replace(/\s+/g, ' ').trim().split(' ');
   const lines: string[] = [];
@@ -182,7 +186,7 @@ function truncate(s: string, n: number): string {
 export function renderTermCard(t: YamlMap, opts: { draftToken?: string } = {}): string {
   const id = str(t.id);
   const title = id !== '' ? `Term ${id}` : `New term${opts.draftToken ? ` (draft ${opts.draftToken})` : ''}`;
-  const lines = [`${title} — "${str(t.term)}"`, field('Means', str(t.definition))];
+  const lines = [`${title} — "${flat(str(t.term))}"`, field('Means', str(t.definition))];
   const includes = list(t.includes).filter((x): x is string => typeof x === 'string');
   const excludes = list(t.excludes).filter((x): x is string => typeof x === 'string');
   const examples = list(t.examples).filter((x): x is string => typeof x === 'string');
@@ -193,34 +197,34 @@ export function renderTermCard(t: YamlMap, opts: { draftToken?: string } = {}): 
 }
 
 export function renderRelationLine(r: YamlMap): string {
-  const from = str(map(r.from).id);
-  const to = str(map(r.to).id);
-  const type = str(r.type);
+  const from = flat(str(map(r.from).id));
+  const to = flat(str(map(r.to).id));
+  const type = flat(str(r.type));
   const when = map(r.when);
-  const anyTags = list(when.tags_any).map((t) => `#${String(t)}`);
-  const allTags = list(when.tags_all).map((t) => `#${String(t)}`);
-  const projects = list(when.projects).map((p) => String(p));
+  const anyTags = list(when.tags_any).map((t) => `#${flat(String(t))}`);
+  const allTags = list(when.tags_all).map((t) => `#${flat(String(t))}`);
+  const projects = list(when.projects).map((p) => flat(String(p)));
   const cond = [
     ...(anyTags.length > 0 ? [`${anyTags.join(' ')} (any)`] : []),
     ...(allTags.length > 0 ? [`all of ${allTags.join(' ')}`] : []),
     ...(projects.length > 0 ? [`in projects ${projects.join(', ')}`] : []),
-    ...(str(when.note) !== '' ? [`note: ${str(when.note)}`] : []),
+    ...(flat(str(when.note)) !== '' ? [`note: ${flat(str(when.note))}`] : []),
   ];
   const condition = cond.length > 0 ? ` when ${cond.join(', ')}` : '';
-  const label = str(r.id) !== '' ? str(r.id) : 'New relation';
+  const label = str(r.id) !== '' ? flat(str(r.id)) : 'New relation';
   return `${label}: ${from} ${type} ${to}${condition} — ${gloss(GLOSS.relation, type)}`;
 }
 
 export function renderIndexLine(p: YamlMap): string {
-  const tags = list(map(p.applies_when).tags).map((t) => `#${String(t)}`).join(' ');
+  const tags = list(map(p.applies_when).tags).map((t) => `#${flat(String(t))}`).join(' ');
   const kind = p.kind === 'meta' ? 'meta/' : '';
-  return `${str(p.id)} ${kind}${str(p.strength)}/${str(p.maturity)}${tags !== '' ? ` ${tags}` : ''} ${str(p.statement)}`;
+  return flat(`${str(p.id)} ${kind}${str(p.strength)}/${str(p.maturity)}${tags !== '' ? ` ${tags}` : ''} ${str(p.statement)}`);
 }
 
 export function renderCaseSummary(c: YamlMap, opts: { draftToken?: string } = {}): string {
   const id = str(c.id);
   const title = id !== '' ? `Case ${id}` : `New case${opts.draftToken ? ` (draft ${opts.draftToken})` : ''}`;
-  const lines = [`${title} — ${str(c.outcome)}`, field('Situation', str(c.situation)), field('Decision', str(c.decision))];
+  const lines = [`${title} — ${flat(str(c.outcome))}`, field('Situation', str(c.situation)), field('Decision', str(c.decision))];
   const principles = list(c.principles).map(map).map((p) => `${str(p.id)} (${str(p.role)})`);
   if (principles.length > 0) lines.push(field('Principles', principles.join('; ')));
   const resolution = map(c.resolution);
@@ -232,7 +236,7 @@ export function renderCaseSummary(c: YamlMap, opts: { draftToken?: string } = {}
   if (str(c.feedback_quote) !== '') lines.push(field('Feedback', `"${truncate(str(c.feedback_quote), 160)}"`));
   const produced = list(c.produced).filter((x): x is string => typeof x === 'string');
   if (produced.length > 0) lines.push(field('Produced', produced.join('; ')));
-  const tags = list(map(c.context).tags).map((t) => `#${String(t)}`);
+  const tags = list(map(c.context).tags).map((t) => `#${flat(String(t))}`);
   if (tags.length > 0) lines.push(field('Tags', tags.join(' ')));
   return lines.join('\n');
 }
@@ -246,7 +250,11 @@ export const MESSAGES = {
   indexHeader: (count: number) => `Principles index (${count}):`,
   indexMore: (n: number) => `… ${n} more; run: principles search "<words>"`,
   staleRelation: (rule: string, principle: string) => `rule ${rule} was recorded before ${principle} changed meaning`,
-  staleSuffix: (principle: string) => ` (stale: recorded before ${principle} changed)`,
+  staleMerged: (rule: string, principle: string) => `rule ${rule} was recorded for ${principle}, which has since been merged`,
+  staleEndpoint: (rule: string, endpoint: { id: string; reason: string }): string =>
+    endpoint.reason === 'merged' ? MESSAGES.staleMerged(rule, endpoint.id) : MESSAGES.staleRelation(rule, endpoint.id),
+  staleSuffix: (endpoint: { id: string; reason: string }): string =>
+    endpoint.reason === 'merged' ? ` (stale: ${endpoint.id} was merged)` : ` (stale: recorded before ${endpoint.id} changed)`,
   hookStopped: (event: string, e: unknown): string => {
     const message = e instanceof Error ? e.message : String(e);
     const hint = e instanceof PrinciplesError && e.hint !== undefined ? ` (${e.hint})` : '';
@@ -305,14 +313,14 @@ export interface CheckpointView {
   heldFromEarlierSessions: number;
 }
 
-export function renderCheckpoint(v: CheckpointView): string {
+export function renderCheckpoint(v: CheckpointView & { checkpointId: string }): string {
   const lines: string[] = [];
   if (v.entries.length > 0) {
     lines.push(`${MARKERS.checkpoint} — ${v.sinceLastReview ? 'since your last review' : 'this turn'}`);
     for (const e of v.entries) {
-      lines.push(`  Applied  ${e.id}  (${e.maturity})`);
+      lines.push(`  Applied  ${flat(e.id)}  (${flat(e.maturity)})`);
       lines.push(quoted(e.statement, '    '));
-      if (e.where !== undefined && e.where !== '') lines.push(`    ${wrap(`where: ${e.where}`, WIDTH - 4, ' '.repeat(10)).join('\n')}`);
+      if (e.where !== undefined && flat(e.where) !== '') lines.push(`    ${wrap(`where: ${e.where}`, WIDTH - 4, ' '.repeat(10)).join('\n')}`);
     }
   } else if (v.promotions.length > 0) lines.push(`${MARKERS.checkpoint} — promotions ready`);
   else lines.push(`${MARKERS.checkpoint} — nothing to review`);
@@ -320,6 +328,7 @@ export function renderCheckpoint(v: CheckpointView): string {
   for (const p of v.promotions) lines.push(`  Ready to promote: ${p.id} — ${p.confirmed} confirmed uses → ${p.to}${p.requiresSave ? ', if you save this checkpoint' : ''}`);
   for (const id of v.firmingOffers) lines.push(`  Firmer version available: ${id} — offer firmer wording when it becomes stable`);
   if (v.heldFromEarlierSessions > 0) lines.push(`  Held from earlier sessions: ${v.heldFromEarlierSessions} entries`);
+  lines.push(CHECKPOINT_MESSAGES.idLine(v.checkpointId));
   return lines.join('\n');
 }
 
@@ -335,6 +344,14 @@ export const CHECKPOINT_MESSAGES = {
   showAgain: (tag: string) =>
     `Run principles checkpoint show --session ${tag} again before saving the rest: the corrected use is no longer pending, so the checkpoint id has changed`,
   pending: (held: number, drafts: number) => `Pending: ${held} held checkpoint entries; ${drafts} open drafts`,
+  idLine: (id: string) => `Checkpoint ${id}`,
+  ambiguous: (id: string, keys: string[]) => `${id} is in this checkpoint more than once; name the entry by its key: ${keys.join(', ')}`,
+  ambiguousHint: 'Use the key of one entry from data.entries, written as session:principle, for example S-XXXXXXX:P-XXXXXXX',
+  unknownEntry: (raw: string) => `${raw} is not in this checkpoint`,
+  notAKey: (raw: string) => `${raw} is not a principle id or an entry key`,
+  notAKeyHint: 'Use a principle id, or a key from data.entries written as session:principle',
+  exceptNotInCheckpoint: (raw: string) => `--except names principles that are not in this checkpoint: ${raw}`,
+  exceptNotInCheckpointHint: 'Use only principle ids or entry keys listed in data.entries of principles checkpoint show',
 } as const;
 
 export const CHECKPOINT_NEXT = {
@@ -371,7 +388,7 @@ export const STDIN_EXAMPLES = {
 } as const;
 
 export function renderTermIndexLine(t: YamlMap): string {
-  return `${str(t.id)} ${str(t.term)} — ${str(t.definition)}`;
+  return flat(`${str(t.id)} ${str(t.term)} — ${str(t.definition)}`);
 }
 
 export const CONFLICT_REASONS = {
@@ -380,7 +397,7 @@ export const CONFLICT_REASONS = {
   asked_by: (metaId: string) => `meta-principle ${metaId} asks you to decide`,
   meta_disagreement: 'meta-principles disagree',
   tension: 'you decide these case by case (tension); earlier cases are listed',
-  stale_rule: (rule: string, principle: string) => `${MESSAGES.staleRelation(rule, principle)}; ask whether it still applies`,
+  stale_rule: (rule: string, endpoint: { id: string; reason: string }) => `${MESSAGES.staleEndpoint(rule, endpoint)}; ask whether it still applies`,
 } as const;
 
 export const CONFLICT_NEXT = (a: string, b: string): string[] => [
@@ -427,6 +444,8 @@ export const YAML_MESSAGES = {
 
 export const RECORD_MESSAGES = {
   whenShape: 'must be a mapping whose only keys are tags_any, tags_all, projects and note',
+  multiline: 'must be on one line: no line breaks, carriage returns, U+2028 or U+2029',
+  multilineHint: 'Write it on one line; the agent reads it as one line',
 } as const;
 
 export const STORE_MESSAGES = {
@@ -493,6 +512,7 @@ export const SESSION_MESSAGES = {
 } as const;
 
 export const DOCTOR_MESSAGES = {
+  multilineText: (field: string) => `${field} has a line break or U+2028/U+2029; it is shown to the agent on one line`,
   symlinked: (locator: string) => `${locator} is a symbolic link; the store is read and written through it`,
   lockNotIgnored: '.gitignore does not ignore the lock files (.principles.lock*); a lock file could be committed',
   lockLeftover: (name: string) => `${name} was left by an interrupted principles command`,
