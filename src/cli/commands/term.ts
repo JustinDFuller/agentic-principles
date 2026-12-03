@@ -129,7 +129,7 @@ export function termRevise(args: string[]): CommandResult {
     ...(session !== undefined ? { session } : {}),
   });
   return {
-    data: { token: draft.token, op: 'revise', change, changed_fields: changed, card: renderCard('term', next, registry), expires_at: draft.expires_at },
+    data: { token: draft.token, op: 'revise', change, changed_fields: changed, card: renderCard('term', next, registry, draft.token), expires_at: draft.expires_at },
     next: commitNext(draft.token, config),
   };
 }

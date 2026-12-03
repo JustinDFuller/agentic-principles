@@ -69,8 +69,16 @@ describe('unattended sessions cannot approve (section 4)', () => {
     assert.equal(correct.env.errors[0]!.code, 'E_NEEDS_USER');
   });
 
+  it('settings set --approved is refused for an unattended session and changes nothing', () => {
+    const before = sb.run(['settings', 'show']).env.data.settings['ask.policy'];
+    const r = sb.run(['settings', 'set', 'ask.policy', 'batch', '--approved'], undefined, { CLAUDE_CODE_SESSION_ATTENDED: '0' });
+    assert.equal(r.status, 5);
+    assert.equal(r.env.errors[0]!.code, 'E_NEEDS_USER');
+    assert.deepEqual(sb.run(['settings', 'show']).env.data.settings['ask.policy'], before);
+  });
+
   it('the session-end commit policy still records unreviewed uses for an unattended session', () => {
-    sb.run(['settings', 'set', 'checkpoint.unreviewed_at_session_end', 'commit']);
+    sb.run(['settings', 'set', 'checkpoint.unreviewed_at_session_end', 'commit', '--approved']);
     sb.hook('session-start', { session_id: 'sess-policy', source: 'startup' }, { CLAUDE_CODE_SESSION_ATTENDED: '0' });
     const id = sb.commitPrinciple();
     sb.hook('stop', { session_id: 'sess-policy', stop_hook_active: false, last_assistant_message: `Applying ${id}: keep it small.` }, { CLAUDE_CODE_SESSION_ATTENDED: '0' });

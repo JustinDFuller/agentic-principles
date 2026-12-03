@@ -63,7 +63,7 @@ describe('search and relevant (CLI)', () => {
 
   it('a weak match stays below the threshold', () => {
     assert.deepEqual(relevant('thing').injected, []);
-    assert.equal(sb.run(['settings', 'set', 'inject.prompt_min_score', '0.1']).status, 0);
+    assert.equal(sb.run(['settings', 'set', 'inject.prompt_min_score', '0.1', '--approved']).status, 0);
     assert.deepEqual(relevant('what is this thing for').injected, [names]);
   });
 

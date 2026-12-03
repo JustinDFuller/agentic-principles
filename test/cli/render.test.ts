@@ -65,20 +65,28 @@ describe('render, list and settings', () => {
     assert.equal(Object.keys(s).length, 16);
   });
 
+  it('settings set without --approved is refused with E_NEEDS_USER and changes nothing', () => {
+    const before = sb.run(['settings', 'show']).env.data.settings['ask.policy'];
+    const r = sb.run(['settings', 'set', 'ask.policy', 'batch']);
+    assert.equal(r.status, 5);
+    assert.equal(r.env.errors[0]!.code, 'E_NEEDS_USER');
+    assert.deepEqual(sb.run(['settings', 'show']).env.data.settings['ask.policy'], before);
+  });
+
   it('settings set persists an override; bad values and keys are E_INVALID', () => {
-    const r = sb.run(['settings', 'set', 'ask.policy', 'batch', '--basis', 'P-0000001']);
+    const r = sb.run(['settings', 'set', 'ask.policy', 'batch', '--approved', '--basis', 'P-0000001']);
     assert.equal(r.status, 0, r.stdout);
     assert.equal(r.env.next[0], 'Only run settings set after the user chose this value');
     const s = sb.run(['settings', 'show']).env.data.settings['ask.policy'];
     assert.deepEqual(s, { value: 'batch', from: 'config', basis: 'P-0000001' });
     assert.match(readFileSync(join(sb.home, 'config.yaml'), 'utf8'), /ask\.policy:/);
-    sb.run(['settings', 'set', 'inject.prompt_top_k', '5']);
+    sb.run(['settings', 'set', 'inject.prompt_top_k', '5', '--approved']);
     assert.equal(sb.run(['settings', 'show']).env.data.settings['inject.prompt_top_k'].value, 5);
-    const bad = sb.run(['settings', 'set', 'ask.policy', 'sometimes']);
+    const bad = sb.run(['settings', 'set', 'ask.policy', 'sometimes', '--approved']);
     assert.equal(bad.status, 2);
     assert.equal(bad.env.errors[0]!.code, 'E_INVALID');
-    assert.equal(sb.run(['settings', 'set', 'nope.key', 'x']).env.errors[0]!.code, 'E_INVALID');
-    assert.equal(sb.run(['settings', 'set', 'inject.prompt_top_k', 'many']).status, 2);
+    assert.equal(sb.run(['settings', 'set', 'nope.key', 'x', '--approved']).env.errors[0]!.code, 'E_INVALID');
+    assert.equal(sb.run(['settings', 'set', 'inject.prompt_top_k', 'many', '--approved']).status, 2);
   });
 
   it('--human prints the card, and falls back to JSON', () => {

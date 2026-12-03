@@ -62,7 +62,7 @@ When a hook adds `Possible correction or preference: …` to the context, treat 
 
 1. **Be concrete.** Name the situation in a sentence.
 2. **Form a hypothesis.** One-sentence statement, a rationale starting "Because…", a soft strength, the scope (`user` unless the user says otherwise), `applies_when.summary`, tags and keywords.
-3. **Check for ambiguous words.** Find load-bearing words that could be read more than one way. If a stored Term defines one, link it in `terms`. If none does, draft a Term first (`principles term draft`) and confirm it together with the principle.
+3. **Check for ambiguous words.** Find load-bearing words that could be read more than one way. If a stored Term defines one, link it in `terms`. If none does, draft a Term (`principles term draft`), ask about it in its own question, and commit it once the user approves. Only then draft the principle, with the Term's `T-` id in `terms`. A `D-` token in `terms` is refused.
 4. **Draft it:**
    ```
    principles principle draft --session <S-tag> --model <your model id> <<'EOF'
@@ -121,7 +121,13 @@ When a hook adds `Possible correction or preference: …` to the context, treat 
   - "Looks right — save": `principles checkpoint commit --session <S-tag> --checkpoint <data.checkpoint_id> --approved`. Add `--promote <ids>` only for promotions the user accepted.
   - "Something's wrong": ask which use was wrong, then correct one entry at a time with its key: `principles checkpoint correct <key> --session <S-tag> --checkpoint <data.checkpoint_id>`. After each one, run `principles checkpoint show --session <S-tag>` again and use its new `data.checkpoint_id`. Follow `next`.
   - "Review later": `principles checkpoint defer --session <S-tag> --checkpoint <data.checkpoint_id>`.
-- **Promotion.** When the checkpoint says `Ready to promote`, ask whether to promote. When it says `Firmer version available`, offer a firmer wording as a principle check (`principles principle revise <id> --firming`).
+- **Promotion.** When the checkpoint says `Ready to promote`, ask whether to promote. When it says `Firmer version available`, offer a firmer wording as a principle check. Only for a principle the checkpoint offered a firmer version of, run `principles show <id>` to get its `version`, then:
+  ```
+  principles principle revise <id> --expected-version <version> --firming <<'EOF'
+  statement: "…"
+  EOF
+  ```
+  Send the changed meaning fields on stdin. Run it only after the user accepts the firmer wording.
 
 ## 8. Without a user
 

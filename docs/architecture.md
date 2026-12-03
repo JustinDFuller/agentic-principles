@@ -49,7 +49,7 @@ Checked when the registry opens:
 - An index file, if present, parses. A stale index is normal and is rebuilt; a damaged one is a violation.
 
 A violation stops the command with `E_STORE_INVARIANT`, listing each broken file.
-- `principles doctor` and `principles status` still run on a broken store, because their job is to report. doctor also repairs what it can.
+- `principles doctor` and `principles status` still run on a broken store, because their job is to report. doctor also repairs what it can. When the store has invariant violations, both skip the stale-relation scan: doctor reports no `STALE_RELATION` issues, and status reports `stale_relations: null`.
 - A store root or record directory that is a symbolic link is a `SYMLINKED_DIRECTORY` warning from doctor. Nothing else changes.
 - A failure to read or write the index is `E_INDEX`, and the fix is to delete the index file; it is rebuilt from the store.
 
@@ -64,6 +64,7 @@ They're checked when a command reads them (a session file when that session is u
 - A statement is one sentence of at most 200 characters.
 - A rationale starts with "Because".
 - A `workshop` principle has no `must` and no absolute words, unless the draft carried `--firm-reason`.
+- A meta-principle's card shows its resolver.
 
 ### Setup
 - `init --git` checks that git runs before it creates anything.
@@ -71,16 +72,18 @@ They're checked when a command reads them (a session file when that session is u
 ### Drafts
 - A token exists, hasn't expired, and was created by this CLI.
 - Flags that don't apply to a draft's kind, such as `--approval-quote` on a case, are usage errors, not ignored.
-- `commit` requires `--approved`. Without it: `E_NEEDS_USER`.
+- `commit` and `settings set` require `--approved`. Without it: `E_NEEDS_USER`.
 - A revision commits only if the record is still at the version it was drafted from. Otherwise `E_VERSION_CONFLICT`.
 - A write never replaces another record's file. If the target file's `id` differs or the file doesn't parse, the write fails with `E_STORE_INVARIANT` and writes nothing.
 - Every store write holds that store's lock (see Locks), and re-reads the store after taking it.
 - A commit writes ahead. Before it writes a record, it records `pending: {id, at}` in the draft file: the id it allocates (or the target id) and the time. Every record it writes uses `at` for `created_at` (a create) and `updated_at`. Then it marks the draft committed and clears `pending`. A draft with `pending` never expires.
-- A retry of a draft with `pending` checks whether its write landed first, and marks the draft committed without writing again if it did. For a create, a record with `pending.id` and `created_at` equal to `pending.at`. For a revise, retire or merge, the target's `updated_at` equal to `pending.at`. Otherwise the commit runs as normal, with its version check.
+- The history entry a commit writes carries the draft token. A retry of a draft with `pending` decides that its write landed only by finding that token, and marks the draft committed without writing again if it did. A case has no history, so it is found by its reserved id and `created_at` equal to `pending.at`. Otherwise the commit runs as normal, with its version check.
 - Each draft is re-checked at commit: its entity is validated with the final id and timestamps, and firmness is checked unless `--firm-reason` was given.
+- A commit re-checks its references (a principle's terms, a relation's endpoints, a case's principles) under the lock, after it re-reads the store.
 - A merge commits only while its target is still active and has no successor, and a retire or merge only while its record is still active. Otherwise `E_INVALID`.
-- A merge repoints its tombstones. At commit, every record whose successor is the merged principle X is moved to the target T (`successor.id`), with a history entry `successor moved to T by merging X`. X's own merge is written last, so a retry finds it only after the repoints. The draft's card lists those records (`Also points … at T, since they were merged into X`). Chains stay one hop.
-- Unattended sessions cannot approve. `commit`, `checkpoint commit` and `checkpoint correct` fail with `E_NEEDS_USER` when the environment says the session is unattended (`CLAUDE_CODE_SESSION_ATTENDED=0`, or `CLAUDE_CODE_ENTRYPOINT=sdk-cli` without `CLAUDE_CODE_SESSION_ATTENDED=1`), or when the draft's session, or `--session`, says `attended: false`. `session-start` records attendance on every source, including resume and clear. The SessionEnd `commit` policy is not an approval and still runs.
+- A merge repoints its tombstones. At commit, every record whose successor is the merged principle X is moved to the target T (`successor.id`), with a history entry `successor moved to T by merging X`. X's own merge is written last, so a retry finds it only after the repoints. The draft's card lists those records (`Also points … at T, since they were merged into X`), and the draft stores that same list. If more records were merged into X before commit, the commit is `E_VERSION_CONFLICT`. Chains stay one hop.
+- Unattended sessions cannot approve. `commit`, `settings set`, `checkpoint commit` and `checkpoint correct` fail with `E_NEEDS_USER` when the environment says the session is unattended (`CLAUDE_CODE_SESSION_ATTENDED=0`, or `CLAUDE_CODE_ENTRYPOINT=sdk-cli` without `CLAUDE_CODE_SESSION_ATTENDED=1`), or when the draft's session, or `--session`, says `attended: false`. `session-start` records attendance on every source, including resume and clear. The SessionEnd `commit` policy is not an approval and still runs.
+- Every draft card shows the draft's token.
 - A draft file is read only if its token equals its file name and its fields have the expected types, including `pending`. Otherwise `E_STATE_DAMAGED`.
 - A draft or revision refuses a line break, carriage return, U+2028 or U+2029 in the fields the agent reads (`when.note`, a term's `definition`, `includes`, `excludes` and `examples`, a principle's `rationale`, `exceptions`, `examples[].text` and `applies_when.summary`). It is `E_INVALID` naming the field. Records already on disk are read as they are; doctor warns `MULTILINE_TEXT`.
 
@@ -118,10 +121,12 @@ The lock files are ignored by git. `init` writes `<store>/.gitignore` with `.pri
 - Every journal entry in a checkpoint still resolves to a principle. The journal records each cited principle's statement as it was when cited, and the checkpoint shows that statement. A journal entry missing a required field is `E_STATE_DAMAGED`.
 - Each principle counts toward maturity at most once per session.
 - A checkpoint counts as reviewed only after `checkpoint commit`, `correct` or `defer`. Running `checkpoint show` doesn't count.
-- The checkpoint id is the first 12 hex characters of a hash over the entries (key, meaning version, status, statement hash), the promotions and the firming offers. The rendered text is not hashed. The text ends with a `Checkpoint <id>` line.
+- The checkpoint id is the first 12 hex characters of a hash over the entries (key, meaning version, status, statement hash), the promotions (with each promoted principle's meaning version) and the firming offers. The rendered text is not hashed. The text ends with a `Checkpoint <id>` line.
 - `commit`, `correct` and `defer` need `--checkpoint <id>`, the id from the `show` the user answered. A stale id is `E_VERSION_CONFLICT`. Each one records the id it acted on in the session.
 - An entry's key is `<session>:<principle>`. `correct` and `commit --except` take keys. A bare principle id works only when exactly one entry has it; otherwise `E_INVALID` lists the keys.
 - `correct` only applies to an entry in the checkpoint, and writes to the session that recorded the use.
+- `correct` writes its ledger event first. It resets maturity only for the exact record the use was journaled with: it must be active, at the same meaning version, and not a merge successor. It updates the journal last.
+- A use is journaled with the meaning that was injected into the session, when it was injected. Otherwise it is journaled with the current record.
 - A `relation` is stale when an endpoint changed meaning after it was recorded, or when an endpoint was merged. If a stale `precedes` or `tension` relation touches either principle and its `when` isn't false here, `resolve` returns `needs_judgment` (`stale_rule`) before anything else. Stale relations are never used for chains, refinement or meta-principle order. doctor warns `STALE_RELATION`.
 
 ### Claude Code adapter
@@ -186,6 +191,8 @@ Every error code and every doctor issue code. A `--fix` column of "yes" means `d
 - A process that can write the state directory can edit draft files directly, including `pending` and `committed`. Write-ahead protects against crashes, not against tampering.
 - A lock held by a live process for more than 10 minutes is treated as stuck and broken. Every command finishes in well under a second, so this means the machine slept or the process was stopped mid-command. If that process resumes, it can overwrite a change made meanwhile.
 - Two processes that find the same dead break lock at the same instant can both enter the break step, and one may then remove a live store lock. This needs a crash followed by a race of microseconds.
+- If the journal write fails after a checkpoint's store writes, the entries stay pending and are shown again. The user re-reviews them, and the ledger ignores duplicate confirmations.
+- A principle cited from the session-start index or from `principles show` is journaled with its meaning at Stop time, because no injected meaning exists for it.
 
 ## A session, end to end
 

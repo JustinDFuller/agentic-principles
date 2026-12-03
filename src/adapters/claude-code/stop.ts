@@ -13,10 +13,10 @@ export function stop({ input, paths, tag }: HookCtx): string | undefined {
   if (!isInitialized(paths)) return undefined;
   const message = input.last_assistant_message;
   const { config, registry } = openStore(paths);
-  const cited = citedPrincipleIds(message);
-  if (cited.length > 0) recordApplied(registry, config, paths, tag, cited);
-  if (input.stop_hook_active === true) return undefined;
   const session = ensureSession(paths, tag);
+  const cited = citedPrincipleIds(message);
+  if (cited.length > 0) recordApplied(registry, config, paths, tag, cited, undefined, session.injected_meaning);
+  if (input.stop_hook_active === true) return undefined;
   const since = session.turn_started_at;
   const block = (reason: string): string => hookJson({ decision: 'block', reason });
 

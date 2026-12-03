@@ -52,13 +52,13 @@ describe('a commit writes ahead, so a crash can be retried (section 3)', () => {
     assert.match(readFileSync(sb.principleFile('P-2222222'), 'utf8'), /created_at: "2026-11-29T12:00:00Z"/);
   });
 
-  it('a revise that landed before the crash is recognised by its updated_at and is not applied twice', () => {
+  it('a revise that landed before the crash is recognised by its draft token and is not applied twice', () => {
     const id = sb.commitPrinciple('Prefer small changes.');
     const token = sb.run(['principle', 'revise', id, '--expected-version', '1'], 'statement: Prefer small change, take one.\n').env.data.token as string;
     const first = sb.run(['commit', token, '--approved']);
     assert.equal(first.env.data.version, 2);
     const { committed, ...rest } = readDraft(sb, token) as { committed: { at: string }; [k: string]: unknown };
-    writeDraft(sb, token, { ...rest, pending: { id, at: committed.at } });
+    writeDraft(sb, token, { ...rest, pending: { id, at: '2000-01-01T00:00:00Z' } });
 
     const retry = sb.run(['commit', token, '--approved']);
     assert.equal(retry.env.ok, true);
@@ -125,6 +125,19 @@ describe('a commit writes ahead, so a crash can be retried (section 3)', () => {
     assert.equal(c.env.ok, true);
     assert.equal(c.env.data.version, 2);
     assert.equal(sb.run(['show', id]).env.data.record.statement, 'Prefer small change, take one.');
+  });
+
+  it('a revise left pending by a crash does not mistake a later revise of the same version for its own write', () => {
+    const id = sb.commitPrinciple('Prefer small changes.');
+    const first = sb.run(['principle', 'revise', id, '--expected-version', '1'], 'statement: Prefer small change, take one.\n').env.data.token as string;
+    const second = sb.run(['principle', 'revise', id, '--expected-version', '1'], 'statement: Prefer small change, take two.\n').env.data.token as string;
+    writeDraft(sb, first, { ...readDraft(sb, first), pending: { id, at: '2026-11-29T12:00:00Z' } });
+    assert.equal(sb.run(['commit', second, '--approved']).env.ok, true);
+
+    const c = sb.run(['commit', first, '--approved']);
+    assert.equal(c.status, 4);
+    assert.equal(c.env.errors[0]!.code, 'E_VERSION_CONFLICT');
+    assert.equal(sb.run(['show', id]).env.data.record.statement, 'Prefer small change, take two.');
   });
 
   it('a damaged pending field is E_STATE_DAMAGED, naming the draft file', () => {

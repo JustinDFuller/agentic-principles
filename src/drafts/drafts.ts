@@ -35,6 +35,7 @@ export interface Draft {
   expires_at: string;
   session?: string;
   firm_reason?: string;
+  repoints?: string[];
   committed?: DraftCommitted;
   pending?: DraftPending;
 }
@@ -62,6 +63,7 @@ function draftProblem(stem: string, raw: unknown): string | null {
     return DRAFT_MESSAGES.problems.pending;
   }
   if (raw.op !== 'create' && (typeof raw.target_id !== 'string' || typeof raw.base_version !== 'number')) return DRAFT_MESSAGES.problems.target;
+  if (raw.op === 'merge' && (!Array.isArray(raw.repoints) || !raw.repoints.every((r) => typeof r === 'string'))) return DRAFT_MESSAGES.problems.repoints;
   return null;
 }
 

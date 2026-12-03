@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { sessionTag } from '../../src/records/ids.ts';
@@ -157,13 +157,13 @@ describe('journal, checkpoint and maturity (CLI)', () => {
   });
 
   it('firming is offered at tested when strength.firming is at_tested', () => {
-    assert.equal(sb.run(['settings', 'set', 'strength.firming', 'at_tested']).status, 0);
-    assert.equal(sb.run(['settings', 'set', 'maturity.thresholds.tested.confirmed_uses', '1']).status, 0);
+    assert.equal(sb.run(['settings', 'set', 'strength.firming', 'at_tested', '--approved']).status, 0);
+    assert.equal(sb.run(['settings', 'set', 'maturity.thresholds.tested.confirmed_uses', '1', '--approved']).status, 0);
     record(S1, w);
     const r = sb.run(['checkpoint', 'show', '--session', S1]);
     assert.deepEqual(r.env.data.firming_offers, [w]);
     assert.match(r.env.data.text, new RegExp(`  Firmer version available: ${w} — offer firmer wording when it becomes stable`));
-    assert.equal(sb.run(['settings', 'set', 'strength.firming', 'never_offer']).status, 0);
+    assert.equal(sb.run(['settings', 'set', 'strength.firming', 'never_offer', '--approved']).status, 0);
     assert.deepEqual(sb.run(['checkpoint', 'show', '--session', S1]).env.data.firming_offers, []);
   });
 
@@ -179,7 +179,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
   });
 
   it('a maturity pin keeps a principle from being proposed', () => {
-    sb.run(['settings', 'set', 'maturity.thresholds.tested.confirmed_uses', '1']);
+    sb.run(['settings', 'set', 'maturity.thresholds.tested.confirmed_uses', '1', '--approved']);
     const file = sb.principleFile(w);
     writeFileSync(file, readFileSync(file, 'utf8').replace(/\n---\n/, '\nmaturity_pin:\n  level: workshop\n  at: "2026-11-29T12:00:00Z"\n---\n'));
     record(S1, w);
@@ -245,7 +245,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
   });
 
   it('session-end with discard drops unreviewed entries; commit confirms them', () => {
-    sb.run(['settings', 'set', 'checkpoint.unreviewed_at_session_end', 'discard']);
+    sb.run(['settings', 'set', 'checkpoint.unreviewed_at_session_end', 'discard', '--approved']);
     record(S1, w);
     const end = sb.run(['checkpoint', 'session-end', '--session', S1]);
     assert.deepEqual([end.env.data.policy, end.env.data.discarded], ['discard', 1]);
@@ -254,7 +254,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.equal(sb.run(['pending']).env.data.held_count, 0);
     assert.equal(sb.ledger().length, 0);
 
-    sb.run(['settings', 'set', 'checkpoint.unreviewed_at_session_end', 'commit']);
+    sb.run(['settings', 'set', 'checkpoint.unreviewed_at_session_end', 'commit', '--approved']);
     record(S2, w, t);
     const c = sb.run(['checkpoint', 'session-end', '--session', S2]);
     assert.deepEqual([c.env.data.policy, c.env.data.confirmed], ['commit', 2]);
@@ -269,7 +269,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
   });
 
   it('checkpoint.review=all reviews stable uses too', () => {
-    sb.run(['settings', 'set', 'checkpoint.review', 'all']);
+    sb.run(['settings', 'set', 'checkpoint.review', 'all', '--approved']);
     sb.setMaturity(w, 'stable');
     const r = record(S1, w);
     assert.equal(r.env.data.auto_logged, 0);
@@ -311,6 +311,55 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.equal(sb.ledger().length, 0);
   });
 
+  it('a correction whose write fails leaves the entry shown and the principle unchanged; a retry succeeds', { skip: process.getuid?.() === 0 }, () => {
+    record(S1, t);
+    const shown = cp(S1);
+    const ledgerDir = join(sb.store, 'ledger');
+    mkdirSync(ledgerDir, { recursive: true });
+    chmodSync(ledgerDir, 0o555);
+    let failed;
+    try {
+      failed = sb.run(['checkpoint', 'correct', t, '--session', S1, '--checkpoint', shown], 'That was too broad here.');
+    } finally {
+      chmodSync(ledgerDir, 0o755);
+    }
+    assert.notEqual(failed.status, 0);
+    assert.equal(sb.run(['show', t]).env.data.record.maturity, 'tested');
+    const after = showData(S1);
+    assert.deepEqual(after.entries.map((e: { id: string }) => e.id), [t]);
+    const r = sb.run(['checkpoint', 'correct', t, '--session', S1, '--checkpoint', after.checkpoint_id], 'That was too broad here.');
+    assert.equal(r.status, 0, r.stdout);
+    assert.deepEqual(sb.ledger().map((e) => [e.id, e.outcome]), [[t, 'corrected']]);
+    assert.equal(showData(S1).entries.length, 0);
+  });
+
+  it('correcting a principle that was merged into another resets nothing on the successor', () => {
+    const u = sb.commitPrinciple('Prefer named constants over magic numbers in tests.');
+    sb.setMaturity(u, 'tested');
+    record(S1, t);
+    const version = sb.run(['show', t]).env.data.version;
+    const merged = sb.run(['principle', 'merge', t, '--into', u, '--expected-version', String(version)]);
+    assert.equal(merged.status, 0, merged.stdout);
+    assert.equal(sb.run(['commit', merged.env.data.token, '--approved']).status, 0);
+    const r = sb.run(['checkpoint', 'correct', t, '--session', S1, '--checkpoint', cp(S1)], 'wrong here');
+    assert.equal(r.status, 0, r.stdout);
+    assert.equal(sb.run(['show', u]).env.data.record.maturity, 'tested');
+  });
+
+  it('a promotion approved against an older meaning of the principle is a version conflict', () => {
+    assert.equal(sb.run(['settings', 'set', 'maturity.thresholds.tested.confirmed_uses', '1', '--approved']).status, 0);
+    record(S1, w);
+    const shown = showData(S1);
+    assert.deepEqual(shown.promotions.map((p: { id: string }) => p.id), [w]);
+    const version = sb.run(['show', w]).env.data.version;
+    const rev = sb.run(['principle', 'revise', w, '--expected-version', String(version)], 'statement: Prefer deleting dead code, after a review.\n');
+    assert.equal(rev.status, 0, rev.stdout);
+    assert.equal(sb.run(['commit', rev.env.data.token, '--approved']).status, 0);
+    const c = sb.run(['checkpoint', 'commit', '--session', S1, '--checkpoint', shown.checkpoint_id, '--approved', '--promote', w]);
+    assert.equal(c.status, 4);
+    assert.equal(c.env.errors[0]!.code, 'E_VERSION_CONFLICT');
+  });
+
   it('correct refuses a principle outside the checkpoint, and writes to the session that recorded the use', () => {
     record(S1, w);
     assert.equal(sb.run(['checkpoint', 'session-end', '--session', S1]).status, 0);
@@ -343,7 +392,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
   });
 
   it('checkpoint.review=session_end: deferred uses are not due, and session end holds them', () => {
-    sb.run(['settings', 'set', 'checkpoint.review', 'session_end']);
+    sb.run(['settings', 'set', 'checkpoint.review', 'session_end', '--approved']);
     const r = record(S1, w);
     assert.equal(r.env.data.recorded[0].review, 'deferred');
     const shown = showData(S1);

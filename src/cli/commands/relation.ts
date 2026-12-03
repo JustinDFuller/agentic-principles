@@ -11,7 +11,7 @@ import type { CommandResult } from '../envelope.ts';
 import { PLACEHOLDER, commitNext, renderCard, truncateSummary } from '../records.ts';
 import { loadTarget, raiseMultiline } from './principle.ts';
 
-function endpoint(registry: Registry, raw: unknown, field: 'from' | 'to'): { id: string; meaning_version: number } {
+export function endpoint(registry: Registry, raw: unknown, field: 'from' | 'to'): { id: string; meaning_version: number } {
   const id = typeof raw === 'string' ? normalizeId(raw) : null;
   if (id === null || !isId(id, 'principle')) {
     throw new PrinciplesError('E_INVALID', `${field} must be a principle id like P-XXXXXXX`, { field });
@@ -106,7 +106,7 @@ export function relationRetire(args: string[]): CommandResult {
     ...(session !== undefined ? { session } : {}),
   });
   return {
-    data: { token: draft.token, op: 'retire', kind: 'relation', card: renderCard('relation', next, registry), expires_at: draft.expires_at },
+    data: { token: draft.token, op: 'retire', kind: 'relation', card: renderCard('relation', next, registry, draft.token), expires_at: draft.expires_at },
     next: commitNext(draft.token, config),
   };
 }

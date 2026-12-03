@@ -33,7 +33,7 @@ export function renderCard(kind: RecordKind, entity: YamlMap, registry: Registry
     case 'term':
       return renderTermCard(entity, opts);
     case 'relation':
-      return renderRelationLine(entity);
+      return renderRelationLine(entity, draftToken);
     case 'case':
       return renderCaseSummary(entity, opts);
   }

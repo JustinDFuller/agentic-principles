@@ -5,7 +5,7 @@ import { writeFileAtomic } from '../foundation/atomic.ts';
 import { now } from '../foundation/clock.ts';
 import type { Paths } from '../store/config.ts';
 import { withStateLock } from '../store/lock.ts';
-import { PrinciplesError, parseStateJson } from '../foundation/errors.ts';
+import { PrinciplesError, parseStateJson, stateDamaged } from '../foundation/errors.ts';
 import { SESSION_MESSAGES } from '../vocabulary/vocabulary.ts';
 
 export type SessionSource = 'startup' | 'resume' | 'clear' | 'compact';
@@ -17,12 +17,18 @@ export interface ConflictEntry {
   at: string;
 }
 
+export interface MeaningSnapshot {
+  mv: number;
+  statement: string;
+}
+
 export interface Session {
   session: string;
   started_at: string;
   turn_started_at: string;
   turn: number;
   injected: string[];
+  injected_meaning?: Record<string, MeaningSnapshot>;
   last_checkpoint_shown_at?: string;
   last_checkpoint_action_id?: string;
   conflicts?: ConflictEntry[];
@@ -39,15 +45,28 @@ function save(paths: Paths, s: Session): Session {
   return s;
 }
 
+function isMeaningMap(v: unknown): v is Record<string, MeaningSnapshot> {
+  return (
+    typeof v === 'object' &&
+    v !== null &&
+    !Array.isArray(v) &&
+    Object.values(v).every((x) => typeof x === 'object' && x !== null && typeof (x as MeaningSnapshot).mv === 'number' && typeof (x as MeaningSnapshot).statement === 'string')
+  );
+}
+
 export function loadSession(paths: Paths, tag: string): Session | null {
   const p = pathOf(paths, tag);
   if (!existsSync(p)) return null;
-  return parseStateJson(p, readFileSync(p, 'utf8')) as Session;
+  const s = parseStateJson(p, readFileSync(p, 'utf8')) as Session;
+  if (s.injected_meaning !== undefined && !isMeaningMap(s.injected_meaning)) {
+    throw stateDamaged(p, 'injected_meaning is not a map of { mv, statement }');
+  }
+  return s;
 }
 
 function fresh(tag: string): Session {
   const at = now();
-  return { session: tag, started_at: at, turn_started_at: at, turn: 0, injected: [] };
+  return { session: tag, started_at: at, turn_started_at: at, turn: 0, injected: [], injected_meaning: {} };
 }
 
 const PAIR_MEMORY = 100;
@@ -61,7 +80,7 @@ export function startSession(paths: Paths, tag: string, source: SessionSource, a
     const existing = loadSession(paths, tag);
     if (existing === null) return save(paths, { ...fresh(tag), attended });
     const forgets = source === 'compact' || source === 'clear';
-    const kept = forgets ? { ...existing, injected: [], pairs: {} } : existing;
+    const kept = forgets ? { ...existing, injected: [], injected_meaning: {}, pairs: {} } : existing;
     return save(paths, { ...kept, attended });
   });
 }
@@ -90,12 +109,14 @@ export function beginTurn(paths: Paths, tag: string): Session {
   });
 }
 
-export function markInjected(paths: Paths, tag: string, ids: string[]): Session {
+export function markInjected(paths: Paths, tag: string, ids: string[], snapshots: Record<string, MeaningSnapshot> = {}): Session {
   return withStateLock(paths, () => {
     const s = ensureSession(paths, tag);
     const injected = [...s.injected];
     for (const id of ids) if (!injected.includes(id)) injected.push(id);
-    return save(paths, { ...s, injected });
+    const injected_meaning: Record<string, MeaningSnapshot> = { ...(s.injected_meaning ?? {}) };
+    for (const [id, snap] of Object.entries(snapshots)) if (!Object.hasOwn(injected_meaning, id)) injected_meaning[id] = snap;
+    return save(paths, { ...s, injected, injected_meaning });
   });
 }
 

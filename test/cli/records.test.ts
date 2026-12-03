@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { Sandbox } from './harness.ts';
@@ -133,5 +133,30 @@ describe('terms, relations, cases', () => {
     const r = sb.run(['show', id, '--with', 'terms']);
     assert.equal(r.env.data.terms[0].term, 'dead code');
     assert.equal(sb.run(['show', id, '--with', 'bogus']).status, 1);
+  });
+
+  it('a meta-principle draft card shows its resolver', () => {
+    const d = sb.run(
+      ['principle', 'draft'],
+      'kind: meta\nstatement: When two principles conflict, prefer the more recent one.\nrationale: Because newer beliefs usually reflect what you want now.\napplies_when:\n  summary: resolving conflicts between principles\nresolver:\n  type: recency\n  params:\n    window: 30\n',
+    );
+    assert.equal(d.env.ok, true);
+    assert.match(d.env.data.card, /Kind:\s+meta-principle/);
+    assert.match(d.env.data.card, /Resolver:\s+recency window=30/);
+  });
+
+  it('a principle whose term was removed after its draft is refused at commit, and leaves no dangling reference', () => {
+    const t = commitTerm('dead code');
+    const d = sb.run(
+      ['principle', 'draft'],
+      `statement: Prefer deleting dead code over hiding it.\nrationale: Because flags left in place become untested permanent branches.\napplies_when:\n  summary: removing old behavior\nterms:\n  - ${t}\n`,
+    );
+    assert.equal(d.env.ok, true);
+    rmSync(join(sb.store, 'terms', sb.filesIn('terms').find((f) => f.startsWith(`${t}--`))!));
+    const c = sb.run(['commit', d.env.data.token, '--approved']);
+    assert.equal(c.env.ok, false);
+    assert.equal(c.env.errors[0]!.code, 'E_NOT_FOUND');
+    assert.equal(sb.filesIn('principles').length, 0);
+    assert.equal(sb.run(['doctor']).env.data.issues.some((i: { code: string }) => i.code === 'DANGLING_REFERENCE'), false);
   });
 });

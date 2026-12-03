@@ -18,7 +18,7 @@ describe('gate and resolve (CLI)', () => {
   afterEach(() => sb.cleanup());
 
   const gate = (trigger: string, text: string, ...extra: string[]) => sb.run(['gate', '--trigger', trigger, '--session', S1, ...extra], text);
-  const set = (k: string, v: string) => assert.equal(sb.run(['settings', 'set', k, v]).status, 0);
+  const set = (k: string, v: string) => assert.equal(sb.run(['settings', 'set', k, v, '--approved']).status, 0);
 
   it('a requirement is routed to the plan, not drafted as a principle', () => {
     const r = gate('preference', 'The API returns 404 for missing users', '--kind-guess', 'requirement');

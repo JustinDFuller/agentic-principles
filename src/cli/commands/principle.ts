@@ -239,7 +239,7 @@ export function principleRevise(args: string[]): CommandResult {
     ...(firmReason !== undefined ? { firm_reason: firmReason } : {}),
   });
   return {
-    data: { token: draft.token, op: 'revise', change, changed_fields: changed, card: renderCard('principle', next, registry), expires_at: draft.expires_at },
+    data: { token: draft.token, op: 'revise', change, changed_fields: changed, card: renderCard('principle', next, registry, draft.token), expires_at: draft.expires_at },
     next: [...commitNext(draft.token, config), recommendNext(config)],
   };
 }
@@ -280,7 +280,7 @@ export function principleRetire(args: string[]): CommandResult {
     ...(session !== undefined ? { session } : {}),
   });
   return {
-    data: { token: draft.token, op: 'retire', kind: 'principle', card: renderCard('principle', next, registry), expires_at: draft.expires_at },
+    data: { token: draft.token, op: 'retire', kind: 'principle', card: renderCard('principle', next, registry, draft.token), expires_at: draft.expires_at },
     next: commitNext(draft.token, config),
   };
 }
@@ -320,6 +320,8 @@ export function principleMerge(args: string[]): CommandResult {
     ] as YamlValue[],
   };
   raiseInvalid('principle', next, 'merged principle');
+  const mergedId = String(current.entity.id);
+  const alsoPoints = registry.mergedInto(mergedId).map((r) => String(r.entity.id));
   const draft = createDraft(paths, {
     op: 'merge',
     kind: 'principle',
@@ -327,11 +329,10 @@ export function principleMerge(args: string[]): CommandResult {
     target_id: String(current.entity.id),
     base_version: current.version,
     change: { type: 'status', into: intoId },
+    repoints: [...alsoPoints].sort(),
     ...(session !== undefined ? { session } : {}),
   });
-  const mergedId = String(current.entity.id);
-  const alsoPoints = registry.mergedInto(mergedId).map((r) => String(r.entity.id));
-  const card = [renderCard('principle', next, registry), ...(alsoPoints.length > 0 ? [MESSAGES.alsoPoints(alsoPoints, intoId, mergedId)] : [])].join('\n');
+  const card = [renderCard('principle', next, registry, draft.token), ...(alsoPoints.length > 0 ? [MESSAGES.alsoPoints(alsoPoints, intoId, mergedId)] : [])].join('\n');
   return {
     data: { token: draft.token, op: 'merge', kind: 'principle', card, also_points: alsoPoints, expires_at: draft.expires_at },
     next: commitNext(draft.token, config),

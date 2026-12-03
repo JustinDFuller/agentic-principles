@@ -133,4 +133,10 @@ describe('revisions, retire and merge', () => {
     const bad = sb.run(['principle', 'merge', other, '--into', id, '--expected-version', '1']);
     assert.equal(bad.status, 2, 'cannot merge into a retired principle');
   });
+
+  it('a revise draft card carries its draft token in the title', () => {
+    const r = sb.run(['principle', 'revise', id, '--expected-version', '1'], 'statement: Prefer small, reviewable steps.\n');
+    assert.equal(r.env.ok, true);
+    assert.match(r.env.data.card, new RegExp(`Principle ${id} \\(draft ${r.env.data.token}\\)`));
+  });
 });

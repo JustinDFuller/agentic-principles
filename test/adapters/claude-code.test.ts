@@ -386,6 +386,21 @@ describe('claude-code hooks', () => {
       assert.equal(sb.run(['checkpoint', 'defer', '--session', TAG, '--checkpoint', shown.env.data.checkpoint_id]).env.ok, true);
       assert.equal(stop(`Applying ${id}: "${STATEMENT}"`).stdout, '');
     });
+
+    it('the journal keeps the statement that was injected this session, not a later revision', () => {
+      const id = setup();
+      start();
+      assert.ok(ctxOf(hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' })).includes(STATEMENT));
+      const version = sb.run(['show', id]).env.data.version;
+      const rev = sb.run(['principle', 'revise', id, '--expected-version', String(version)], 'statement: Prefer deleting dead code, after a review.\n');
+      assert.equal(rev.status, 0, rev.stdout);
+      assert.equal(sb.run(['commit', rev.env.data.token, '--approved']).status, 0);
+      stop(`Applying ${id}: "${STATEMENT}"`);
+      const shown = sb.run(['checkpoint', 'show', '--session', TAG]).env.data;
+      assert.ok(shown.text.includes(STATEMENT));
+      assert.ok(!shown.text.includes('after a review'));
+      assert.deepEqual(shown.entries.map((e: { mv: number }) => e.mv), [1]);
+    });
   });
 
   describe('hook input invariants', () => {
@@ -424,7 +439,7 @@ describe('claude-code hooks', () => {
 
     it('session_end review: the stop hook does not block, and session end holds the uses', () => {
       const id = setup();
-      assert.equal(sb.run(['settings', 'set', 'checkpoint.review', 'session_end']).status, 0);
+      assert.equal(sb.run(['settings', 'set', 'checkpoint.review', 'session_end', '--approved']).status, 0);
       const r = hook('stop', { session_id: SID, stop_hook_active: false, last_assistant_message: `Applying ${id}: "${STATEMENT}"` });
       assert.equal(r.stdout, '');
       assert.deepEqual(sb.run(['checkpoint', 'show', '--session', TAG]).env.data.due, false);
@@ -434,7 +449,7 @@ describe('claude-code hooks', () => {
 
     it('session-end with hold leaves the entries pending', () => {
       const id = setup();
-      assert.equal(sb.run(['settings', 'set', 'checkpoint.unreviewed_at_session_end', 'hold']).status, 0);
+      assert.equal(sb.run(['settings', 'set', 'checkpoint.unreviewed_at_session_end', 'hold', '--approved']).status, 0);
       hook('stop', { session_id: SID, stop_hook_active: true, last_assistant_message: `Applying ${id}: "x"` });
       const r = hook('session-end', { session_id: SID, reason: 'other' });
       assert.equal(r.stdout, '');

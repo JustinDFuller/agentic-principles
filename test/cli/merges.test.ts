@@ -44,4 +44,18 @@ describe('merges keep successor chains at one hop (section 5)', () => {
     assert.equal(c2.env.ok, false);
     assert.equal(c2.env.errors[0]!.code, 'E_INVALID');
   });
+
+  it('a merge whose records gained a new merged-in record since it was drafted is E_VERSION_CONFLICT, and moves nothing', () => {
+    const [x, t, y] = ['X', 'T', 'Y'].map((letter) => sb.commitPrinciple(`Prefer small change ${letter} to stay reviewable.`));
+    const drafted = sb.run(['principle', 'merge', x!, '--into', t!, '--expected-version', '1']).env.data.token as string;
+    const later = sb.run(['principle', 'merge', y!, '--into', x!, '--expected-version', '1']).env.data.token as string;
+    assert.equal(sb.run(['commit', later, '--approved']).env.ok, true);
+    const c = sb.run(['commit', drafted, '--approved']);
+    assert.equal(c.status, 4);
+    assert.equal(c.env.errors[0]!.code, 'E_VERSION_CONFLICT');
+    assert.equal(c.env.errors[0]!.hint, 'Draft the merge again so its card shows every record it moves');
+    const shownY = sb.run(['show', y!]);
+    assert.equal(shownY.env.data.record.id, x);
+    assert.deepEqual(shownY.env.data.forwarded_from, [y]);
+  });
 });

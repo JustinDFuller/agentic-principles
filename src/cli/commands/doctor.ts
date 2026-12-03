@@ -253,10 +253,11 @@ export function doctor(args: string[]): CommandResult {
   const reported = (v: { code: ViolationCode; source: string; locator?: string }): boolean =>
     remaining.some((i) => i.severity === 'error' && i.source === v.source && i.locator === v.locator && SCAN_CODES[v.code].includes(i.code));
   const registry = openRegistry(config);
-  const invariantIssues: Issue[] = checkStoreInvariants(registry)
+  const violations = checkStoreInvariants(registry);
+  const invariantIssues: Issue[] = violations
     .filter((v) => !reported(v))
     .map((v) => ({ severity: 'error', code: v.code, source: v.source, locator: v.locator ?? v.id ?? '', message: v.message, fixable: false }));
-  const staleIssues: Issue[] = staleRelations(registry).map((r) => ({
+  const staleIssues: Issue[] = violations.length > 0 ? [] : staleRelations(registry).map((r) => ({
     severity: 'warning',
     code: 'STALE_RELATION',
     source: r.source,

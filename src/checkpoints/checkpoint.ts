@@ -56,10 +56,15 @@ function sortedJson<T>(items: T[]): T[] {
   });
 }
 
-export function checkpointIdOf(entries: readonly CheckpointEntry[], promotions: readonly Promotion[], firming: readonly string[]): string {
+export function checkpointIdOf(
+  entries: readonly CheckpointEntry[],
+  promotions: readonly Promotion[],
+  firming: readonly string[],
+  meaningOf: ReadonlyMap<string, number>,
+): string {
   const canonical = {
     entries: sortedJson(entries.map((e) => [e.key, e.mv, e.status, digest(e.statement)])),
-    promotions: sortedJson(promotions.map((p) => [p.id, p.from, p.to])),
+    promotions: sortedJson(promotions.map((p) => [p.id, p.from, p.to, meaningOf.get(p.id) ?? null])),
     firming: [...firming].sort(),
   };
   return digest(JSON.stringify(canonical)).slice(0, 12);
@@ -127,7 +132,8 @@ function snapshot(ctx: Ctx, tag: string): Snapshot {
   const promotions: Promotion[] = promotionsWith(registry, ledger, assumed, thresholds).map((p) => (ledgerOnly.has(p.id) ? p : { ...p, requires_save: true }));
   const firming = String(getSetting(config, 'strength.firming'));
   const firming_offers = promotions.filter((p) => (firming === 'at_stable' ? p.to === 'stable' : firming === 'at_tested' ? p.to === 'tested' : false)).map((p) => p.id);
-  return { entries, promotions, firming_offers, checkpoint_id: checkpointIdOf(entries, promotions, firming_offers) };
+  const meaningOf = new Map(registry.list('principle').map((r) => [String(r.entity.id), Number(r.entity.meaning_version)]));
+  return { entries, promotions, firming_offers, checkpoint_id: checkpointIdOf(entries, promotions, firming_offers, meaningOf) };
 }
 
 export function buildCheckpoint(ctx: Ctx, tag: string, opts: { markShown?: boolean } = {}): CheckpointData {
@@ -206,7 +212,7 @@ function namedEntry(entries: readonly CheckpointEntry[], raw: string, missing: (
 }
 
 function raiseMaturity(registry: Registry, id: string, to: 'workshop' | 'tested' | 'stable', summary: string): number {
-  const rec = registry.get(id);
+  const rec = registry.get(id, { followMerges: false });
   const at = now();
   const version = rec.version + 1;
   const next: YamlMap = {
@@ -297,12 +303,15 @@ export function correctUse(ctx: Ctx, tag: string, idInput: string, note: string 
   const shown = assertCheckpoint(ctx, tag, checkpoint);
   const entry = namedEntry(shown.entries, idInput, () => new PrinciplesError('E_NOT_FOUND', CHECKPOINT_MESSAGES.unknownEntry(idInput), { field: 'id' }));
   const id = entry.id;
-  const rec = registry.get(id);
-  updateStatuses(paths, entry.session, (e) => (e.id === id && isPending(e) ? 'corrected' : undefined));
-  registry.appendLedger(LEDGER_LEVEL, [{ at: now(), session: entry.session, id, mv: entry.mv, outcome: 'corrected' }]);
+  const rec = registry.get(id, { followMerges: false });
+  const ledger = registry.readLedger();
+  if (!ledger.some((l) => l.outcome === 'corrected' && l.session === entry.session && l.id === id && l.mv === entry.mv)) {
+    registry.appendLedger(LEDGER_LEVEL, [{ at: now(), session: entry.session, id, mv: entry.mv, outcome: 'corrected' }]);
+  }
+  const reset = rec.entity.status === 'active' && Number(rec.entity.meaning_version) === entry.mv && rec.entity.maturity !== 'workshop';
   let version = rec.version;
-  const reset = rec.entity.maturity !== 'workshop';
   if (reset) version = raiseMaturity(registry, id, 'workshop', CHECKPOINT_MESSAGES.correctionSummary(note?.trim()));
+  updateStatuses(paths, entry.session, (e) => (e.id === id && isPending(e) ? 'corrected' : undefined));
   return {
     id,
     reset,

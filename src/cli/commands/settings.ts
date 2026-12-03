@@ -1,8 +1,9 @@
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { effectiveSettings, validateSettingKey, withSetting } from '../../settings/settings.ts';
+import { assertCanApprove } from '../../sessions/sessions.ts';
 import { loadConfig, writeConfig } from '../../store/config.ts';
 import { withConfigLock } from '../../store/lock.ts';
-import { openStore, parseCmd, str, type CommandSpec } from '../common.ts';
+import { flag, openStore, parseCmd, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 
 export const settingsShowSpec: CommandSpec = {
@@ -17,15 +18,21 @@ export function settingsShow(args: string[]): CommandResult {
 }
 
 export const settingsSetSpec: CommandSpec = {
-  usage: 'settings set <key> <value> [--basis P-XXXXXXX]',
-  options: { basis: { type: 'string' } },
+  usage: 'settings set <key> <value> --approved [--basis P-XXXXXXX]',
+  options: { approved: { type: 'boolean' }, basis: { type: 'string' } },
 };
 
 export function settingsSet(args: string[]): CommandResult {
   const { values, positionals } = parseCmd(args, settingsSetSpec, { min: 2, max: 2 });
+  if (!flag(values, 'approved')) {
+    throw new PrinciplesError('E_NEEDS_USER', 'a settings change needs the user\'s choice', {
+      hint: 'Ask the user first; run settings set with --approved only after they chose this value',
+    });
+  }
   const [key, value] = positionals as [string, string];
   validateSettingKey(key);
   const { paths } = openStore();
+  assertCanApprove(paths, undefined);
   const basis = str(values, 'basis');
   const result = withConfigLock(paths, () => {
     const config = loadConfig(paths);

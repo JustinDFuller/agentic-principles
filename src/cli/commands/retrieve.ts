@@ -80,7 +80,12 @@ export function selectRelevant(open: Open, tag: string, prompt: string, topK: nu
     blocks.push(block);
     injected.push(s.id);
   }
-  if (injected.length > 0) markInjected(paths, tag, injected);
+  if (injected.length > 0) {
+    const snapshots = Object.fromEntries(
+      chosen.filter((s) => injected.includes(s.id)).map((s) => [s.id, { mv: Number(s.entity.meaning_version), statement: String(s.entity.statement) }]),
+    );
+    markInjected(paths, tag, injected, snapshots);
+  }
 
   const candidates: Array<{ key: string; line: string; pair: PairResult }> = [];
   const relevantIds = scored.slice(0, PAIR_CAP).map((s) => s.id);

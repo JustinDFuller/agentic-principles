@@ -60,7 +60,7 @@ Use AskUserQuestion: "Keep the hands-on defaults, or change some?"
 - `Keep the defaults`
 - `Change some` (description: "pick which in the next question")
 
-If they chose `Change some`, ask a multi-select question listing these settings, each with its current value in the description: `ask.policy`, `ask.headless`, `checkpoint.review`, `checkpoint.unreviewed_at_session_end`, `maturity.promotion`. For each one they pick, ask for the value: the options are its allowed values. Then run `principles settings set <key> <value>`.
+If they chose `Change some`, ask a multi-select question listing these settings, each with its current value in the description: `ask.policy`, `ask.headless`, `checkpoint.review`, `checkpoint.unreviewed_at_session_end`, `maturity.promotion`. For each one they pick, ask for the value: the options are its allowed values. Then run `principles settings set <key> <value> --approved`.
 
 Then tell them these values are model defaults and ask whether each one is right (one question each, multi-select not needed):
 - `maturity.thresholds.tested.confirmed_uses` (3)
@@ -69,7 +69,7 @@ Then tell them these values are model defaults and ask whether each one is right
 - `strength.firming` (`at_stable`)
 - `inject.prompt_min_score` (2.5)
 
-The options for each are: `Keep <value>`, plus one or two alternatives. Never mark one (Recommended). Run `principles settings set` for each change.
+The options for each are: `Keep <value>`, plus one or two alternatives. Never mark one (Recommended). Run `principles settings set <key> <value> --approved` for each change.
 
 ## 5. Import principles they already wrote down
 

@@ -74,6 +74,22 @@ describe('store invariants (black-box)', () => {
     assert.ok(violationsOf(r).some((v) => v.code === 'INDEX_DAMAGED'));
   });
 
+  it('doctor and status report a damaged index instead of aborting', () => {
+    sb.commitPrinciple();
+    assert.equal(sb.run(['status']).status, 0);
+    writeFileSync(join(sb.cache, 'index-user.json'), '{');
+    const doctor = sb.run(['doctor']);
+    assert.equal(doctor.status, 0);
+    assert.equal(doctor.env.ok, true);
+    assert.equal(doctor.env.data.healthy, false);
+    assert.ok(doctor.env.data.issues.some((i: { code: string }) => i.code === 'INDEX_DAMAGED'));
+    const status = sb.run(['status']);
+    assert.equal(status.status, 0);
+    assert.equal(status.env.ok, true);
+    assert.equal(status.env.data.store_ok, false);
+    assert.equal(status.env.data.stale_relations, null);
+  });
+
   it('an index file from before the format version is stale: list works and the index is rewritten', () => {
     sb.commitPrinciple();
     mkdirSync(sb.cache, { recursive: true });

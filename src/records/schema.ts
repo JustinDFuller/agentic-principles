@@ -43,6 +43,7 @@ export interface HistoryEntry {
   change: (typeof HISTORY_CHANGES)[number];
   summary: string;
   previous_statement?: string;
+  draft?: string;
 }
 export interface Ref { id: string; meaning_version: number }
 
@@ -148,7 +149,7 @@ interface Order { keys: string[]; children?: Record<string, Order>; items?: Reco
 
 const SCOPE_ORDER: Order = { keys: ['level', 'key'] };
 const QUOTE_ORDER: Order = { keys: ['text', 'at', 'session'] };
-const HISTORY_ORDER: Order = { keys: ['version', 'meaning_version', 'at', 'change', 'summary', 'previous_statement'] };
+const HISTORY_ORDER: Order = { keys: ['version', 'meaning_version', 'at', 'change', 'summary', 'previous_statement', 'draft'] };
 const SUCCESSOR_ORDER: Order = { keys: ['id', 'kind', 'scope'], children: { scope: SCOPE_ORDER } };
 const REF_ORDER: Order = { keys: ['id', 'meaning_version'] };
 
@@ -382,6 +383,7 @@ function checkCommon(c: Checker, kind: RecordKind, opts: { history: boolean }): 
       h.enumOf('change', HISTORY_CHANGES);
       h.str('summary', { min: 1, max: 300 });
       h.str('previous_statement', { required: false, max: 600 });
+      h.str('draft', { required: false, pattern: /^D-[0-9A-HJKMNP-TV-Z]{7}$/ });
     }, { required: true, min: 1 });
   }
 }

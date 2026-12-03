@@ -42,7 +42,7 @@ Write the principle you think the user holds:
 
 **Check for ambiguous words.** List the load-bearing words in the statement that could be read more than one way. For each one, run `principles search "<word>" --kind term`.
 - **A matching term exists:** add its id to `terms`.
-- **No term matches:** draft one with `principles term draft --session <S-tag>` (stdin: `term`, `definition`, `includes`, `excludes`). Show it in the same question as the principle (§4).
+- **No term matches:** draft one with `principles term draft --session <S-tag>` (stdin: `term`, `definition`, `includes`, `excludes`). Ask about the term first, in its own question, with its card shown. Once the user approves it, run `principles commit <D-token> --approved`. Then draft the principle (§3) with the term's `T-` id in `terms`. A `D-` token in `terms` is refused with `E_INVALID`.
 
 ## 3. Drafts
 

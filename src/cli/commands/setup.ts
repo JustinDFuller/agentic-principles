@@ -130,7 +130,7 @@ export function status(args: string[]): CommandResult {
       invalid_records: invalid.size,
       store_ok: storeOk,
       violations: violations.length,
-      stale_relations: staleRelations(registry).length,
+      stale_relations: storeOk ? staleRelations(registry).length : null,
     },
     next: storeOk ? [] : ['Run principles doctor to see every problem and fix what it can'],
   };

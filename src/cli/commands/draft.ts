@@ -10,8 +10,9 @@ import { DRAFT_MESSAGES, MARKERS, MESSAGES } from '../../vocabulary/vocabulary.t
 import type { YamlMap, YamlValue } from '../../foundation/yaml.ts';
 import { asList, asMap, flag, openStore, parseCmd, str, summaryOf, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
-import { renderCard } from '../records.ts';
+import { checkTerms, renderCard } from '../records.ts';
 import { raiseFirm, raiseInvalid } from './principle.ts';
+import { endpoint } from './relation.ts';
 
 export const draftShowSpec: CommandSpec = {
   usage: 'draft show <D-token>',
@@ -164,12 +165,50 @@ function reservedIds(paths: Paths, token: string): Set<string> {
 }
 
 function landedVersion(registry: Registry, draft: Draft, pending: DraftPending): number | null {
-  if (draft.op === 'create') {
+  if (draft.op === 'create' && draft.kind === 'case') {
     const rec = registry.find(pending.id, { followMerges: false });
     return rec !== null && rec.entity.created_at === pending.at ? rec.version : null;
   }
-  const rec = registry.find(String(draft.target_id), { followMerges: false });
-  return rec !== null && rec.version === draft.base_version! + 1 && rec.entity.updated_at === pending.at ? rec.version : null;
+  const rec = registry.find(draft.op === 'create' ? pending.id : String(draft.target_id), { followMerges: false });
+  if (rec === null) return null;
+  const entry = asList(rec.entity.history).map(asMap).find((h) => h?.draft === draft.token);
+  return entry === undefined ? null : Number(entry.version);
+}
+
+function stampHistory(entity: YamlMap, token: string): void {
+  const history = asList(entity.history);
+  const last = asMap(history[history.length - 1]);
+  if (last !== undefined) last.draft = token;
+}
+
+function recheckReferences(registry: Registry, draft: Draft, entity: YamlMap): void {
+  if (draft.op !== 'create' && draft.op !== 'revise') return;
+  if (draft.kind === 'principle') checkTerms(registry, asList(entity.terms));
+  if (draft.kind === 'relation') {
+    endpoint(registry, asMap(entity.from)?.id, 'from');
+    endpoint(registry, asMap(entity.to)?.id, 'to');
+  }
+  if (draft.kind === 'case') {
+    asList(entity.principles).forEach((p, i) => {
+      const id = String(asMap(p)?.id);
+      if (registry.find(id) === null) {
+        throw new PrinciplesError('E_NOT_FOUND', `principles[${i}].id: no principle with id "${id}"`, {
+          field: `principles[${i}].id`,
+          hint: 'Draft the principle again, or remove it from the case',
+        });
+      }
+    });
+  }
+}
+
+function assertRepointsDrafted(registry: Registry, draft: Draft, merged: string): void {
+  const drafted = draft.repoints ?? [];
+  const moved = registry.mergedInto(merged).map((r) => String(r.entity.id));
+  if (moved.some((id) => !drafted.includes(id))) {
+    throw new PrinciplesError('E_VERSION_CONFLICT', `Records were merged into ${merged} after this merge was drafted`, {
+      hint: 'Draft the merge again so its card shows every record it moves',
+    });
+  }
 }
 
 function repointSuccessors(registry: Registry, merged: string, into: string, at: string): void {
@@ -231,7 +270,9 @@ function commitDraft(paths: Paths, registry: Registry, draft: Draft, quote: stri
   }
 
   raiseInvalid(draft.kind, entity, `${draft.kind} ${id}`);
+  recheckReferences(registry, draft, entity);
   if (firmWanted(draft)) raiseFirm(entity, draft.firm_reason);
+  stampHistory(entity, draft.token);
 
   if (draft.pending === undefined) markPending(paths, draft, pending);
   const message = messageFor(draft, id, entity);
@@ -242,6 +283,7 @@ function commitDraft(paths: Paths, registry: Registry, draft: Draft, quote: stri
     } else {
       if (draft.op === 'merge') {
         assertBaseVersion(registry, draft, id);
+        assertRepointsDrafted(registry, draft, id);
         repointSuccessors(registry, id, String(asMap(draft.change)?.into), at);
       }
       landed = { id, version: writeAtBase(registry, draft, entity, id).version, at, message };

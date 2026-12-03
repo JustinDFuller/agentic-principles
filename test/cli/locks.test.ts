@@ -89,7 +89,7 @@ describe('the store lock is a file in the store root', () => {
   });
 
   it('a session-end commit policy needs the store lock and stops with E_LOCKED through the hook', () => {
-    sb.run(['settings', 'set', 'checkpoint.unreviewed_at_session_end', 'commit']);
+    sb.run(['settings', 'set', 'checkpoint.unreviewed_at_session_end', 'commit', '--approved']);
     sb.hook('session-start', { session_id: 'sess-end', source: 'startup' }, { CLAUDE_CODE_SESSION_ATTENDED: '1' });
     const id = sb.commitPrinciple();
     sb.hook('stop', { session_id: 'sess-end', stop_hook_active: false, last_assistant_message: `Applying ${id}: keep it small.` }, { CLAUDE_CODE_SESSION_ATTENDED: '1' });
@@ -101,7 +101,7 @@ describe('the store lock is a file in the store root', () => {
 
   it('settings set waits for the config lock and fails with E_LOCKED (exit 4)', () => {
     writeLock(sb.configLock, lockContent(OTHER_HOST, 4242));
-    const c = sb.run(['settings', 'set', 'ask.policy', 'batch']);
+    const c = sb.run(['settings', 'set', 'ask.policy', 'batch', '--approved']);
     assert.equal(c.status, 4);
     assert.equal(c.env.errors[0]!.code, 'E_LOCKED');
     assert.match(c.env.errors[0]!.message, /changing the settings/);

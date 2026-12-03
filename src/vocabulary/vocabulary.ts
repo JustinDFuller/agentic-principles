@@ -129,7 +129,7 @@ export function renderPrincipleCard(p: YamlMap, opts: CardOptions = {}): string 
   const id = str(p.id);
   const maturity = str(p.maturity) || 'workshop';
   const what = p.kind === 'meta' ? 'Meta-principle' : 'Principle';
-  const title = id !== '' ? `${what} ${id}` : `New ${what.toLowerCase()}${opts.draftToken ? ` (draft ${opts.draftToken})` : ''}`;
+  const title = `${id !== '' ? `${what} ${id}` : `New ${what.toLowerCase()}`}${opts.draftToken ? ` (draft ${opts.draftToken})` : ''}`;
   const lines = [`${title} — ${maturity} (${gloss(GLOSS.maturity, maturity)})`];
   if (p.status !== undefined && p.status !== 'active') {
     lines.push(field('Status', `${str(p.status)} — ${gloss(GLOSS.status, p.status)}`));
@@ -140,6 +140,7 @@ export function renderPrincipleCard(p: YamlMap, opts: CardOptions = {}): string 
   const scope = map(p.scope);
   lines.push(field('Scope', `${str(scope.level)} — ${gloss(GLOSS.scope, scope.level)}`));
   lines.push(field('Kind', p.kind === 'meta' ? `meta-principle (${GLOSS.kind.meta})` : 'principle'));
+  if (p.kind === 'meta' && str(map(p.resolver).type) !== '') lines.push(field('Resolver', resolverText(map(p.resolver))));
   const termIds = list(p.terms).filter((t): t is string => typeof t === 'string');
   if (termIds.length > 0) {
     const names = termIds.map((t) => {
@@ -154,6 +155,15 @@ export function renderPrincipleCard(p: YamlMap, opts: CardOptions = {}): string 
   if (exceptions.length > 0) lines.push(field('Except', exceptions.join('; ')));
   lines.push(field('Source', sourceLine(map(p.provenance), str(p.created_at))));
   return lines.join('\n');
+}
+
+function resolverText(resolver: YamlMap): string {
+  const params = map(resolver.params);
+  const value = (v: unknown): string => (Array.isArray(v) ? v.map(String).join('/') : String(v));
+  const pairs = Object.keys(params)
+    .sort()
+    .map((k) => `${k}=${value(params[k])}`);
+  return flat(`${str(resolver.type)}${pairs.length > 0 ? ` ${pairs.join(', ')}` : ''}`);
 }
 
 function sourceLine(prov: YamlMap, createdAt: string): string {
@@ -185,7 +195,7 @@ function truncate(s: string, n: number): string {
 
 export function renderTermCard(t: YamlMap, opts: { draftToken?: string } = {}): string {
   const id = str(t.id);
-  const title = id !== '' ? `Term ${id}` : `New term${opts.draftToken ? ` (draft ${opts.draftToken})` : ''}`;
+  const title = `${id !== '' ? `Term ${id}` : 'New term'}${opts.draftToken ? ` (draft ${opts.draftToken})` : ''}`;
   const lines = [`${title} — "${flat(str(t.term))}"`, field('Means', str(t.definition))];
   const includes = list(t.includes).filter((x): x is string => typeof x === 'string');
   const excludes = list(t.excludes).filter((x): x is string => typeof x === 'string');
@@ -196,7 +206,7 @@ export function renderTermCard(t: YamlMap, opts: { draftToken?: string } = {}): 
   return lines.join('\n');
 }
 
-export function renderRelationLine(r: YamlMap): string {
+export function renderRelationLine(r: YamlMap, draftToken?: string): string {
   const from = flat(str(map(r.from).id));
   const to = flat(str(map(r.to).id));
   const type = flat(str(r.type));
@@ -212,7 +222,7 @@ export function renderRelationLine(r: YamlMap): string {
   ];
   const condition = cond.length > 0 ? ` when ${cond.join(', ')}` : '';
   const label = str(r.id) !== '' ? flat(str(r.id)) : 'New relation';
-  return `${label}: ${from} ${type} ${to}${condition} — ${gloss(GLOSS.relation, type)}`;
+  return `${label}: ${from} ${type} ${to}${condition} — ${gloss(GLOSS.relation, type)}${draftToken !== undefined ? ` (draft ${draftToken})` : ''}`;
 }
 
 export function renderIndexLine(p: YamlMap): string {
@@ -284,6 +294,8 @@ export function renderLegend(): string {
     section('Scope — where it applies', GLOSS.scope),
     '',
     section('Kind', GLOSS.kind),
+    '',
+    'Resolver — how a meta-principle decides a conflict: ask, strength, maturity, recency, scope_order or specificity',
     '',
     section('Status', GLOSS.status),
     '',
@@ -498,6 +510,7 @@ export const DRAFT_MESSAGES = {
     committed: 'committed must be an object with a string id',
     pending: 'pending must be an object with a string id and a string at',
     target: 'a revise, retire or merge draft needs a target_id and a base_version',
+    repoints: 'a merge draft needs a repoints list of record ids',
   },
   notActive: (id: string) => `${id} is no longer active`,
   notActiveHint: 'Only active records can be changed; draft again from the current record',
