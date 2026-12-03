@@ -15,8 +15,6 @@ export interface MaturityEvidence {
   eligible_for: 'tested' | 'stable' | null;
 }
 
-export const NEXT_LEVEL: Record<string, 'tested' | 'stable' | undefined> = { workshop: 'tested', tested: 'stable', stable: undefined };
-
 export function thresholdsFrom(config: Pick<Config, 'profile' | 'settings'>): Thresholds {
   return {
     tested: { confirmed_uses: Number(getSetting(config, 'maturity.thresholds.tested.confirmed_uses')) },

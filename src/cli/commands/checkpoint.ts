@@ -4,12 +4,17 @@ import { PrinciplesError } from '../../foundation/errors.ts';
 import { pendingEntries } from '../../checkpoints/journal.ts';
 import { markCheckpointAction } from '../../sessions/sessions.ts';
 import { CHECKPOINT_MESSAGES } from '../../vocabulary/vocabulary.ts';
-import { flag, idList, openStore, parseCmd, readStdin, requireSession, str } from '../common.ts';
+import { flag, idList, openStore, parseCmd, readStdin, requireSession, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { summaryOf } from '../common.ts';
 
+export const checkpointShowSpec: CommandSpec = {
+  usage: 'checkpoint show --session S-…',
+  options: { session: { type: 'string' } },
+};
+
 export function checkpointShow(args: string[]): CommandResult {
-  const { values } = parseCmd(args, { session: { type: 'string' } }, 'checkpoint show --session S-…');
+  const { values } = parseCmd(args, checkpointShowSpec);
   const tag = requireSession(str(values, 'session'));
   const data = buildCheckpoint(openStore(), tag);
   return {
@@ -20,12 +25,13 @@ export function checkpointShow(args: string[]): CommandResult {
   };
 }
 
+export const checkpointCommitSpec: CommandSpec = {
+  usage: 'checkpoint commit --session S-… --approved [--promote P-…,P-…] [--except P-…,P-…]',
+  options: { session: { type: 'string' }, approved: { type: 'boolean' }, promote: { type: 'string' }, except: { type: 'string' } },
+};
+
 export function checkpointCommit(args: string[]): CommandResult {
-  const { values } = parseCmd(
-    args,
-    { session: { type: 'string' }, approved: { type: 'boolean' }, promote: { type: 'string' }, except: { type: 'string' } },
-    'checkpoint commit --session S-… --approved [--promote P-…,P-…] [--except P-…,P-…]',
-  );
+  const { values } = parseCmd(args, checkpointCommitSpec);
   const tag = requireSession(str(values, 'session'));
   if (!flag(values, 'approved')) {
     throw new PrinciplesError('E_NEEDS_USER', 'confirming uses needs the user to approve the checkpoint', {
@@ -38,8 +44,13 @@ export function checkpointCommit(args: string[]): CommandResult {
   return { data: { ...r }, next: ['Paste data.message to the user verbatim'] };
 }
 
+export const checkpointCorrectSpec: CommandSpec = {
+  usage: 'checkpoint correct <id> --session S-…',
+  options: { session: { type: 'string' } },
+};
+
 export function checkpointCorrect(args: string[]): CommandResult {
-  const { values, positionals } = parseCmd(args, { session: { type: 'string' } }, 'checkpoint correct <id> --session S-…', { min: 1, max: 1 });
+  const { values, positionals } = parseCmd(args, checkpointCorrectSpec, { min: 1, max: 1 });
   const tag = requireSession(str(values, 'session'));
   const note = readStdin().trim();
   const store = openStore();
@@ -48,21 +59,36 @@ export function checkpointCorrect(args: string[]): CommandResult {
   return { data: { id: r.id, reset: r.reset, version: r.version, message: r.message }, next: r.next };
 }
 
+export const checkpointDeferSpec: CommandSpec = {
+  usage: 'checkpoint defer --session S-…',
+  options: { session: { type: 'string' } },
+};
+
 export function checkpointDefer(args: string[]): CommandResult {
-  const { values } = parseCmd(args, { session: { type: 'string' } }, 'checkpoint defer --session S-…');
+  const { values } = parseCmd(args, checkpointDeferSpec);
   const tag = requireSession(str(values, 'session'));
   markCheckpointAction(openStore().paths, tag);
   return { data: { message: CHECKPOINT_MESSAGES.deferred } };
 }
 
+export const checkpointSessionEndSpec: CommandSpec = {
+  usage: 'checkpoint session-end --session S-…',
+  options: { session: { type: 'string' } },
+};
+
 export function checkpointSessionEnd(args: string[]): CommandResult {
-  const { values } = parseCmd(args, { session: { type: 'string' } }, 'checkpoint session-end --session S-…');
+  const { values } = parseCmd(args, checkpointSessionEndSpec);
   const tag = requireSession(str(values, 'session'));
   return { data: { ...endSession(openStore(), tag) } };
 }
 
+export const pendingSpec: CommandSpec = {
+  usage: 'pending',
+  options: {},
+};
+
 export function pending(args: string[]): CommandResult {
-  parseCmd(args, {}, 'pending');
+  parseCmd(args, pendingSpec);
   const { paths } = openStore();
   const held = pendingEntries(paths);
   const drafts = openDrafts(paths).map((d) => ({ token: d.token, kind: d.kind, op: d.op, summary: summaryOf(d.entity), expires_at: d.expires_at }));

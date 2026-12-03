@@ -4,20 +4,20 @@ import { TRIGGERS, runGate, type Trigger } from '../../gate/gate.ts';
 import { resolveConflict } from '../../conflicts/resolve.ts';
 import type { Paths } from '../../store/config.ts';
 import { clearConflict, recordConflict } from '../../sessions/sessions.ts';
-import { flag, openStore, parseCmd, readStdin, requireSession, sessionFlag, str } from '../common.ts';
+import { flag, openStore, parseCmd, readStdin, requireSession, sessionFlag, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 
 function csv(raw: string | undefined): string[] {
   return (raw ?? '').split(',').map((s) => s.trim()).filter((s) => s !== '');
 }
 
+export const resolveCmdSpec: CommandSpec = {
+  usage: 'resolve <A> <B> [--tags a,b] [--paths p1,p2] [--project x] [--session S-…]',
+  options: { tags: { type: 'string' }, paths: { type: 'string' }, project: { type: 'string' }, session: { type: 'string' } },
+};
+
 export function resolveCmd(args: string[]): CommandResult {
-  const { values, positionals } = parseCmd(
-    args,
-    { tags: { type: 'string' }, paths: { type: 'string' }, project: { type: 'string' }, session: { type: 'string' } },
-    'resolve <A> <B> [--tags a,b] [--paths p1,p2] [--project x] [--session S-…]',
-    { min: 2, max: 2 },
-  );
+  const { values, positionals } = parseCmd(args, resolveCmdSpec, { min: 2, max: 2 });
   const session = sessionFlag(str(values, 'session'));
   const { paths, registry } = openStore();
   const project = str(values, 'project');
@@ -31,26 +31,26 @@ function trackConflict(paths: Paths, session: string, a: string, b: string, resu
   else recordConflict(paths, session, a, b);
 }
 
+export const gateSpec: CommandSpec = {
+  usage: 'gate --trigger correction|preference|fork|default_mismatch|conflict|boundary --session S-… [--blocking yes|no] [--headless] [--kind-guess principle|requirement] [--between A,B] [--tags a,b] [--paths p1,p2] [--project x]',
+  options: {
+    trigger: { type: 'string' },
+    session: { type: 'string' },
+    blocking: { type: 'string' },
+    headless: { type: 'boolean' },
+    'kind-guess': { type: 'string' },
+    between: { type: 'string' },
+    tags: { type: 'string' },
+    paths: { type: 'string' },
+    project: { type: 'string' },
+  },
+};
+
 export function gate(args: string[]): CommandResult {
-  const usage = 'gate --trigger correction|preference|fork|default_mismatch|conflict|boundary --session S-… [--blocking yes|no] [--headless] [--kind-guess principle|requirement] [--between A,B] [--tags a,b] [--paths p1,p2] [--project x]';
-  const { values } = parseCmd(
-    args,
-    {
-      trigger: { type: 'string' },
-      session: { type: 'string' },
-      blocking: { type: 'string' },
-      headless: { type: 'boolean' },
-      'kind-guess': { type: 'string' },
-      between: { type: 'string' },
-      tags: { type: 'string' },
-      paths: { type: 'string' },
-      project: { type: 'string' },
-    },
-    usage,
-  );
+  const { values } = parseCmd(args, gateSpec);
   const trigger = str(values, 'trigger');
   if (trigger === undefined || !(TRIGGERS as readonly string[]).includes(trigger)) {
-    throw new PrinciplesError('E_USAGE', `--trigger must be one of: ${TRIGGERS.join(', ')}`, { hint: `Usage: principles ${usage}` });
+    throw new PrinciplesError('E_USAGE', `--trigger must be one of: ${TRIGGERS.join(', ')}`, { hint: `Usage: principles ${gateSpec.usage}` });
   }
   const session = requireSession(str(values, 'session'));
   const blocking = str(values, 'blocking');

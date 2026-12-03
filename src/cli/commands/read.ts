@@ -5,7 +5,7 @@ import { maturityEvidence, thresholdsFrom } from '../../checkpoints/maturity.ts'
 import { getSetting } from '../../settings/settings.ts';
 import { MESSAGES, renderIndexLine, renderLegend, renderRelationLine } from '../../vocabulary/vocabulary.ts';
 import type { YamlMap } from '../../foundation/yaml.ts';
-import { asList, asMap, openStore, parseCmd, str } from '../common.ts';
+import { asList, asMap, openStore, parseCmd, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { renderCard } from '../records.ts';
 
@@ -33,12 +33,13 @@ function summarize(kind: RecordKind, r: { entity: YamlMap; source: string; warni
   return out;
 }
 
+export const listSpec: CommandSpec = {
+  usage: 'list [--kind principle|term|relation|case] [--status active|all|<status>] [--tag t] [--fields a,b]',
+  options: { kind: { type: 'string' }, status: { type: 'string' }, tag: { type: 'string' }, fields: { type: 'string' } },
+};
+
 export function list(args: string[]): CommandResult {
-  const { values } = parseCmd(
-    args,
-    { kind: { type: 'string' }, status: { type: 'string' }, tag: { type: 'string' }, fields: { type: 'string' } },
-    'list [--kind principle|term|relation|case] [--status active|all|<status>] [--tag t] [--fields a,b]',
-  );
+  const { values } = parseCmd(args, listSpec);
   const kind = (str(values, 'kind') ?? 'principle') as RecordKind;
   if (!RECORD_KINDS.includes(kind)) throw new PrinciplesError('E_USAGE', `--kind must be one of: ${RECORD_KINDS.join(', ')}`);
   const status = str(values, 'status') ?? 'active';
@@ -65,8 +66,13 @@ export function list(args: string[]): CommandResult {
   return { data: { kind, count: records.length, records } };
 }
 
+export const showSpec: CommandSpec = {
+  usage: 'show <id> [--with relations,terms,cases]',
+  options: { with: { type: 'string' } },
+};
+
 export function show(args: string[]): CommandResult {
-  const { values, positionals } = parseCmd(args, { with: { type: 'string' } }, 'show <id> [--with relations,terms,cases]', { min: 1, max: 1 });
+  const { values, positionals } = parseCmd(args, showSpec, { min: 1, max: 1 });
   const withs = (str(values, 'with') ?? '').split(',').map((w) => w.trim()).filter((w) => w !== '');
   const allowed = ['relations', 'terms', 'cases'];
   const bad = withs.filter((w) => !allowed.includes(w));
@@ -101,13 +107,23 @@ export function show(args: string[]): CommandResult {
   return { data };
 }
 
+export const legendSpec: CommandSpec = {
+  usage: 'legend',
+  options: {},
+};
+
 export function legend(args: string[]): CommandResult {
-  parseCmd(args, {}, 'legend');
+  parseCmd(args, legendSpec);
   return { data: { text: renderLegend() } };
 }
 
+export const renderCmdSpec: CommandSpec = {
+  usage: 'render card <id|D-token> | render legend | render index [--budget N]',
+  options: { budget: { type: 'string' } },
+};
+
 export function renderCmd(args: string[]): CommandResult {
-  const { values, positionals } = parseCmd(args, { budget: { type: 'string' } }, 'render card <id|D-token> | render legend | render index [--budget N]', { min: 1, max: 2 });
+  const { values, positionals } = parseCmd(args, renderCmdSpec, { min: 1, max: 2 });
   const sub = positionals[0]!;
   if (sub === 'legend') return legend([]);
   if (sub === 'card') {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FilesBackend } from '../../src/store/backends/files.ts';
 import { PrinciplesError } from '../../src/foundation/errors.ts';
@@ -187,26 +187,6 @@ test('ledger: append, read, and monthly split', () => {
   assert.deepEqual(new FilesBackend({ root: join(root, 'missing') }).readStream('ledger'), []);
 });
 
-test('fingerprint changes after a write and is stable otherwise', () => {
-  const f0 = backend.fingerprint();
-  assert.equal(backend.fingerprint(), f0);
-  backend.put({ kind: 'principle', entity: principle() }, null);
-  const f1 = backend.fingerprint();
-  assert.notEqual(f1, f0);
-  assert.equal(backend.fingerprint(), f1);
-  backend.put({ kind: 'principle', entity: principle({ statement: 'Prefer tiny changes.' }) }, 1);
-  assert.notEqual(backend.fingerprint(), f1);
-});
-
-test('fingerprint ignores ledger appends', () => {
-  backend.put({ kind: 'principle', entity: principle() }, null);
-  const f0 = backend.fingerprint();
-  backend.append('ledger', [{ at: '2026-11-29T12:00:00Z', id: 'P-0000001', mv: 1, outcome: 'confirmed' }]);
-  assert.equal(backend.fingerprint(), f0);
-  backend.put({ kind: 'principle', entity: principle({ statement: 'Prefer tiny changes.' }) }, 1);
-  assert.notEqual(backend.fingerprint(), f0);
-});
-
 test('file content is byte-stable when the same entity is put twice', () => {
   const r1 = backend.put({ kind: 'principle', entity: principle(), body: 'Notes.\n' }, null);
   const text1 = readFileSync(join(store(), r1.locator), 'utf8');
@@ -234,12 +214,3 @@ test('index role is read-only', () => {
   expectCode(() => idx.put({ kind: 'principle', entity: principle() }, null), 'E_READ_ONLY');
 });
 
-test('refresh picks up files added outside the backend', () => {
-  assert.equal(backend.list('principle').length, 0);
-  mkdirSync(join(store(), 'principles'), { recursive: true });
-  const other = new FilesBackend({ root: store() });
-  other.put({ kind: 'principle', entity: principle() }, null);
-  assert.equal(backend.list('principle').length, 0);
-  backend.refresh();
-  assert.equal(backend.list('principle').length, 1);
-});

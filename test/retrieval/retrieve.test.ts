@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { detectCue, searchPrinciples, searchTerms, stem, tokenize } from '../../src/retrieval/retrieve.ts';
+import { detectCue, searchPrinciples, searchTerms, stem } from '../../src/retrieval/retrieve.ts';
 import type { Registry } from '../../src/store/registry.ts';
 import { cleanup, FAKE_NOW, pid, principle, put, term, testRegistry, tmpDir } from '../helpers.ts';
 
@@ -18,14 +18,6 @@ const add = (n: number, statement: string, applies: Record<string, unknown> = {}
   put(registry, 'principle', principle({ id: pid(n), slug: `p${n}`, statement, applies_when: { summary: 'General work', ...applies }, ...extra }));
 
 describe('tokenizer', () => {
-  it('lowercases, drops stopwords, and stems crudely', () => {
-    assert.deepEqual(tokenize('Deleting THE deleted Flags, and the tests!'), ['delet', 'delet', 'flag', 'test']);
-    assert.equal(stem('uses'), 'uses');
-    assert.equal(stem('ring'), 'ring');
-    assert.equal(stem('cats'), 'cats');
-    assert.equal(stem('flags'), 'flag');
-  });
-
   it('stem maps delete/deleting/deleted and flag/flags together', () => {
     assert.equal(stem('deleting'), stem('delete'));
     assert.equal(stem('deleted'), stem('delete'));

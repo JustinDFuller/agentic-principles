@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { sessionTag } from '../../src/records/ids.ts';
-import { loadSession, startSession } from '../../src/sessions/sessions.ts';
 import { REQUIREMENT_CUE, renderIndexLine } from '../../src/vocabulary/vocabulary.ts';
 import { Sandbox } from './harness.ts';
 
@@ -22,6 +19,8 @@ describe('search and relevant (CLI)', () => {
     names = sb.commitPrinciple('Prefer names that say what a thing is for.');
   });
   afterEach(() => sb.cleanup());
+
+  const compact = () => sb.hook('session-start', { session_id: 'one', source: 'compact' });
 
   const relevant = (prompt: string, ...extra: string[]) => {
     const r = sb.run(['relevant', '--session', S1, ...extra], prompt);
@@ -57,7 +56,6 @@ describe('search and relevant (CLI)', () => {
     assert.match(first.text, new RegExp(`^Principle ${flags} — workshop`));
     assert.match(first.text, new RegExp(`\\n\\nPrinciple ${tests} — workshop`));
     assert.equal(first.cue, undefined);
-    assert.deepEqual(loadSession(sb.paths(), S1)!.injected, [flags, tests]);
 
     const second = relevant('Should I add a feature flag, and what about testing?');
     assert.deepEqual(second, { text: '', injected: [] });
@@ -72,7 +70,7 @@ describe('search and relevant (CLI)', () => {
   it('a compaction forgets what was injected', () => {
     relevant('feature flag');
     assert.deepEqual(relevant('feature flag').injected, []);
-    startSession(sb.paths(), S1, 'compact');
+    compact();
     assert.deepEqual(relevant('feature flag').injected, [flags]);
   });
 
@@ -85,14 +83,14 @@ describe('search and relevant (CLI)', () => {
   it('the budget is respected: injection stops before exceeding it', () => {
     const probe = relevant('feature flag testing', '--session', S1);
     const oneCard = probe.text.split('\n\nPrinciple ')[0]!.length;
-    startSession(sb.paths(), S1, 'compact');
+    compact();
     const fits = relevant('feature flag testing', '--budget', String(oneCard + 5));
     assert.deepEqual(fits.injected, [flags]);
     assert.ok(fits.text.length <= oneCard + 5);
-    startSession(sb.paths(), S1, 'compact');
+    compact();
     const none = relevant('feature flag testing', '--budget', '20');
     assert.deepEqual(none, { text: '', injected: [] });
-    assert.deepEqual(loadSession(sb.paths(), S1)!.injected, []);
+    assert.ok(relevant('feature flag testing').injected.includes(flags));
   });
 
   it('linked terms ride along with their principle', () => {
@@ -134,10 +132,8 @@ describe('index (CLI)', () => {
   it('init adds an index source, and reads build and then use the cache', () => {
     const cfg = sb.run(['status']);
     assert.deepEqual(cfg.env.data.sources.map((s: any) => [s.name, s.role]), [['user', 'primary'], ['user-index', 'index']]);
-    const cache = join(sb.cache, 'index-user.json');
     const a = sb.commitPrinciple('Prefer small steps.');
     assert.equal(sb.run(['list']).env.data.count, 1);
-    assert.equal(existsSync(cache), true);
     const b = sb.commitPrinciple('Prefer clear names.');
     assert.deepEqual(sb.run(['list', '--fields', 'id']).env.data.records.map((r: any) => r.id).sort(), [a, b].sort());
     assert.equal(sb.run(['doctor']).env.data.healthy, true);
@@ -147,7 +143,7 @@ describe('index (CLI)', () => {
     sb.commitPrinciple('Prefer small steps.');
     const r = sb.run(['index', 'rebuild']);
     assert.equal(r.status, 0, r.stdout);
-    assert.deepEqual(r.env.data.rebuilt, [{ index: 'user-index', indexes: 'user', records: 1, path: join(sb.cache, 'index-user.json') }]);
+    assert.deepEqual(r.env.data.rebuilt.map((x: { index: string; indexes: string; records: number }) => [x.index, x.indexes, x.records]), [['user-index', 'user', 1]]);
     assert.equal(r.env.data.records, 1);
   });
 });

@@ -6,7 +6,7 @@ import { RELATION_TYPES, SCHEMAS, validate } from '../../records/schema.ts';
 import type { Registry } from '../../store/registry.ts';
 import { MESSAGES } from '../../vocabulary/vocabulary.ts';
 import type { YamlMap, YamlValue } from '../../foundation/yaml.ts';
-import { asList, onlyKeys, openStore, parseCmd, parseInput, readStdin, requireText, requireVersion, sessionFlag, str } from '../common.ts';
+import { asList, onlyKeys, openStore, parseCmd, parseInput, readStdin, requireText, requireVersion, sessionFlag, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { PLACEHOLDER, commitNext, renderCard, truncateSummary } from '../records.ts';
 import { loadTarget } from './principle.ts';
@@ -23,8 +23,13 @@ function endpoint(registry: Registry, raw: unknown, field: 'from' | 'to'): { id:
   return { id, meaning_version: Number(rec.entity.meaning_version) };
 }
 
+export const relationDraftSpec: CommandSpec = {
+  usage: 'relation draft [--session S-…]',
+  options: { session: { type: 'string' } },
+};
+
 export function relationDraft(args: string[]): CommandResult {
-  const { values } = parseCmd(args, { session: { type: 'string' } }, 'relation draft [--session S-…]');
+  const { values } = parseCmd(args, relationDraftSpec);
   const session = sessionFlag(str(values, 'session'));
   const input = parseInput(readStdin(), 'relation draft', 'relation');
   onlyKeys(input, ['type', 'from', 'to', 'when', 'rationale', 'case']);
@@ -64,13 +69,13 @@ export function relationDraft(args: string[]): CommandResult {
   };
 }
 
+export const relationRetireSpec: CommandSpec = {
+  usage: 'relation retire <id> --expected-version N --reason "<text>"',
+  options: { 'expected-version': { type: 'string' }, reason: { type: 'string' }, session: { type: 'string' } },
+};
+
 export function relationRetire(args: string[]): CommandResult {
-  const { values, positionals } = parseCmd(
-    args,
-    { 'expected-version': { type: 'string' }, reason: { type: 'string' }, session: { type: 'string' } },
-    'relation retire <id> --expected-version N --reason "<text>"',
-    { min: 1, max: 1 },
-  );
+  const { values, positionals } = parseCmd(args, relationRetireSpec, { min: 1, max: 1 });
   const expected = requireVersion(str(values, 'expected-version'));
   const reason = requireText(str(values, 'reason'), '--reason');
   const session = sessionFlag(str(values, 'session'));

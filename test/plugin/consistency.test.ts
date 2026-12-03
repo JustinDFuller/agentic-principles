@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { HOOK_EVENTS } from '../../src/adapters/claude-code/hook.ts';
-import { COMMANDS, COMMAND_PATHS } from '../../src/cli/dispatch.ts';
+import { LAUNCHER } from '../cli/harness.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 const skills = readdirSync(join(ROOT, 'skills')).map((d) => `skills/${d}/SKILL.md`);
+const listing = JSON.parse(spawnSync(process.execPath, [LAUNCHER, 'help'], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '' } }).stdout).data.commands as Array<{ path: string; flags: string[] }>;
+const known = new Map(listing.map((c) => [c.path, c]));
 
 const KNOWN_MISSING: string[] = [];
 
@@ -37,10 +40,6 @@ describe('plugin consistency', () => {
     for (const s of skills) assert.match(read(s), /^---\n(?:[^\n]*\n)*?description: ".+"\n(?:[^\n]*\n)*?---\n/, s);
   });
 
-  const flagsKnown = new Set<string>(['human']);
-  for (const f of readdirSync(join(ROOT, 'src/cli/commands'))) {
-    for (const m of readFileSync(join(ROOT, 'src/cli/commands', f), 'utf8').matchAll(/['"]?([a-z][a-z-]*)['"]?: \{ type: '(?:string|boolean)'/g)) flagsKnown.add(m[1]!);
-  }
   const PHRASE = /^(?:\$\{CLAUDE_PLUGIN_ROOT\}\/)?principles ([a-z][a-z-]*)(?: ([a-z][a-z-]*))?(.*)$/;
 
   function phrases(file: string): Array<{ w1: string; w2?: string; rest: string; line: string }> {
@@ -57,11 +56,19 @@ describe('plugin consistency', () => {
     }
     if (file.endsWith('.ts')) for (const m of text.matchAll(/\bprinciples ([a-z][a-z -]*[a-z])(?= |`|'|$)/gm)) spans.push(`principles ${m[1]}`);
     const out: Array<{ w1: string; w2?: string; rest: string; line: string }> = [];
-    for (const s of spans) {
-      const m = PHRASE.exec(s);
-      if (m) out.push({ w1: m[1]!, ...(m[2] !== undefined ? { w2: m[2] } : {}), rest: m[3] ?? '', line: s });
+    for (const span of spans) {
+      for (const s of span.split(/(?=(?:\$\{CLAUDE_PLUGIN_ROOT\}\/)?principles [a-z])/)) {
+        const m = PHRASE.exec(s);
+        if (m) out.push({ w1: m[1]!, ...(m[2] !== undefined ? { w2: m[2] } : {}), rest: m[3] ?? '', line: s });
+      }
     }
     return out;
+  }
+
+  function commandPath(p: { w1: string; w2?: string }): string | undefined {
+    if (p.w2 !== undefined && known.has(`${p.w1} ${p.w2}`)) return `${p.w1} ${p.w2}`;
+    if (known.has(p.w1)) return p.w1;
+    return undefined;
   }
 
   const files = [...skills, 'PROTOCOL.md'];
@@ -69,20 +76,21 @@ describe('plugin consistency', () => {
   it('every command phrase is accepted by the dispatcher', () => {
     const missing = new Set<string>();
     for (const f of files) {
-      for (const p of phrases(f)) {
-        const entry = Object.hasOwn(COMMANDS, p.w1) ? COMMANDS[p.w1] : undefined;
-        if (entry === undefined) missing.add(p.w1);
-        else if (typeof entry !== 'function' && !(p.w2 !== undefined && Object.hasOwn(entry, p.w2))) missing.add(`${p.w1} ${p.w2 ?? ''}`.trim());
-      }
+      for (const p of phrases(f)) if (commandPath(p) === undefined) missing.add(`${p.w1} ${p.w2 ?? ''}`.trim());
     }
-    assert.ok(COMMAND_PATHS.includes('checkpoint show'));
+    assert.ok(known.has('checkpoint show'));
     assert.deepEqual([...missing].sort(), [...KNOWN_MISSING].sort());
   });
 
-  it('every flag after a command phrase is a known flag (union of all commands)', () => {
+  it('every flag after a command phrase is a flag of that command (nearest phrase on the line wins)', () => {
     const unknown = new Set<string>();
     for (const f of [...files, 'src/vocabulary/protocol-card.ts']) {
-      for (const p of phrases(f)) for (const m of `${p.w2 ?? ''}${p.rest}`.matchAll(/--([a-z][a-z-]*)/g)) if (!flagsKnown.has(m[1]!)) unknown.add(`--${m[1]}`);
+      for (const p of phrases(f)) {
+        const path = commandPath(p);
+        if (path === undefined) continue;
+        const flags = new Set([...known.get(path)!.flags, 'human']);
+        for (const m of `${p.w2 ?? ''}${p.rest}`.matchAll(/--([a-z][a-z-]*)/g)) if (!flags.has(m[1]!)) unknown.add(`${path}: --${m[1]}`);
+      }
     }
     assert.deepEqual([...unknown], []);
   });

@@ -1,9 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { LedgerEvent } from '../../src/store/backends/backend.ts';
-import { loadConfig, openRegistry, resolvePaths, type Paths } from '../../src/store/config.ts';
-import type { Registry } from '../../src/store/registry.ts';
 import { cleanup, tmpDir } from '../helpers.ts';
 
 export const LAUNCHER = resolve(import.meta.dirname, '..', '..', 'principles');
@@ -22,6 +19,20 @@ export interface Result {
   stderr: string;
 }
 
+export interface HookResult {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+export interface LedgerLine {
+  at: string;
+  id: string;
+  mv: number;
+  outcome: string;
+  session?: string;
+}
+
 export class Sandbox {
   readonly root = tmpDir();
   readonly home = join(this.root, 'home');
@@ -29,23 +40,32 @@ export class Sandbox {
   readonly store = join(this.root, 'store');
   readonly cache = join(this.root, 'cache');
 
+  private env(extraEnv: Record<string, string> = {}): Record<string, string> {
+    return {
+      PATH: process.env.PATH ?? '',
+      PRINCIPLES_HOME: this.home,
+      PRINCIPLES_STATE_DIR: this.state,
+      PRINCIPLES_CACHE_DIR: this.cache,
+      PRINCIPLES_FAKE_NOW: '2026-11-29T12:00:00Z',
+      ...extraEnv,
+    };
+  }
+
   run(args: string[], input?: string, extraEnv: Record<string, string> = {}): Result {
-    const r = spawnSync(process.execPath, [LAUNCHER, ...args], {
-      input: input ?? '',
-      encoding: 'utf8',
-      env: {
-        PATH: process.env.PATH ?? '',
-        PRINCIPLES_HOME: this.home,
-        PRINCIPLES_STATE_DIR: this.state,
-        PRINCIPLES_CACHE_DIR: this.cache,
-        PRINCIPLES_FAKE_NOW: '2026-11-29T12:00:00Z',
-        ...extraEnv,
-      },
-    });
+    const r = spawnSync(process.execPath, [LAUNCHER, ...args], { input: input ?? '', encoding: 'utf8', env: this.env(extraEnv) });
     if (args.includes('--human')) return { env: {} as Result['env'], status: r.status, stdout: r.stdout, stderr: r.stderr };
     const lines = r.stdout.split('\n');
     if (lines.length !== 2 || lines[1] !== '') throw new Error(`stdout is not exactly one line: ${JSON.stringify(r.stdout)}\nstderr: ${r.stderr}`);
     return { env: JSON.parse(lines[0]!), status: r.status, stdout: r.stdout, stderr: r.stderr };
+  }
+
+  hook(event: string, input: unknown, extraEnv: Record<string, string> = {}): HookResult {
+    const r = spawnSync(process.execPath, [LAUNCHER, 'hook', event, '--harness', 'claude-code'], {
+      input: JSON.stringify(input),
+      encoding: 'utf8',
+      env: this.env(extraEnv),
+    });
+    return { status: r.status, stdout: r.stdout, stderr: r.stderr };
   }
 
   init(): Result {
@@ -65,22 +85,25 @@ export class Sandbox {
     return c.env.data.id as string;
   }
 
-  paths(): Paths {
-    return resolvePaths({ PRINCIPLES_HOME: this.home, PRINCIPLES_STATE_DIR: this.state, PRINCIPLES_CACHE_DIR: this.cache });
+  ledger(): LedgerLine[] {
+    const dir = join(this.store, 'ledger');
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir)
+      .sort()
+      .flatMap((f) => readFileSync(join(dir, f), 'utf8').split('\n').filter((l) => l !== ''))
+      .map((l) => JSON.parse(l) as LedgerLine)
+      .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   }
 
-  registry(): Registry {
-    return openRegistry(loadConfig(this.paths()));
-  }
-
-  ledger(): LedgerEvent[] {
-    return this.registry().readLedger();
+  principleFile(id: string): string {
+    const name = this.filesIn('principles').find((f) => f.startsWith(`${id}--`));
+    if (name === undefined) throw new Error(`no principle file for ${id}`);
+    return join(this.store, 'principles', name);
   }
 
   setMaturity(id: string, maturity: string): void {
-    const registry = this.registry();
-    const rec = registry.get(id);
-    registry.write('principle', { ...rec.entity, maturity }, rec.version);
+    const file = this.principleFile(id);
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/^maturity: .*$/m, `maturity: ${maturity}`));
   }
 
   filesIn(dir: string): string[] {

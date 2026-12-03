@@ -1,8 +1,13 @@
-import { openStore, parseCmd } from '../common.ts';
+import { openStore, parseCmd, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 
+export const indexRebuildSpec: CommandSpec = {
+  usage: 'index rebuild',
+  options: {},
+};
+
 export function indexRebuild(args: string[]): CommandResult {
-  parseCmd(args, {}, 'index rebuild');
+  parseCmd(args, indexRebuildSpec);
   const { registry } = openStore();
   const rebuilt = registry.rebuildIndexes();
   return {

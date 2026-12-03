@@ -2,11 +2,16 @@ import { citedPrincipleIds } from '../../vocabulary/vocabulary.ts';
 import { recordApplied } from '../../checkpoints/journal.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { normalizeId } from '../../records/ids.ts';
-import { openStore, parseCmd, readStdin, requireSession, str } from '../common.ts';
+import { openStore, parseCmd, readStdin, requireSession, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 
+export const journalRecordSpec: CommandSpec = {
+  usage: 'journal record --session S-… [--where "<note>"] [<id> ...]',
+  options: { session: { type: 'string' }, where: { type: 'string' } },
+};
+
 export function journalRecord(args: string[]): CommandResult {
-  const { values, positionals } = parseCmd(args, { session: { type: 'string' }, where: { type: 'string' } }, 'journal record --session S-… [--where "<note>"] [<id> ...]', {
+  const { values, positionals } = parseCmd(args, journalRecordSpec, {
     min: 0,
     max: 50,
   });

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { Sandbox } from './harness.ts';
@@ -168,11 +168,8 @@ describe('draft and commit', () => {
     assert.match(r.env.errors[0]!.hint!, /rebuild/);
   });
 
-  it('draft token files live in the state dir', () => {
-    const d = sb.run(['principle', 'draft'], BODY('Prefer small steps.'));
-    const p = join(sb.state, 'drafts', `${d.env.data.token}.json`);
-    assert.ok(existsSync(p));
-    assert.equal(JSON.parse(readFileSync(p, 'utf8')).entity.id, undefined);
+  it('a damaged draft file is E_STATE_DAMAGED', () => {
+    sb.run(['principle', 'draft'], BODY('Prefer small steps.'));
     writeFileSync(join(sb.state, 'drafts', 'junk.json'), 'not json');
     const broken = sb.run(['draft', 'list']);
     assert.equal(broken.status, 2);

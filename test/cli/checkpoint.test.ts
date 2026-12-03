@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { sessionTag } from '../../src/records/ids.ts';
-import { readJournal } from '../../src/checkpoints/journal.ts';
-import { beginTurn } from '../../src/sessions/sessions.ts';
 import { Sandbox } from './harness.ts';
 
 const S1 = sessionTag('one');
@@ -40,7 +40,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     const unknown = sb.run(['journal', 'record', '--session', S1, 'P-ZZZZZZZ']);
     assert.equal(unknown.status, 3);
     assert.equal(unknown.env.errors[0]!.code, 'E_NOT_FOUND');
-    assert.equal(readJournal(sb.paths(), S1).find((e) => e.id === w)!.where, 'src/a.ts');
+    assert.ok(sb.run(['checkpoint', 'show', '--session', S1]).env.data.text.includes('    where: src/a.ts'));
     assert.equal(sb.run(['journal', 'record', S1]).env.errors[0]!.code, 'E_USAGE');
   });
 
@@ -84,7 +84,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
       now.env.data.text,
       ['Principle checkpoint — this turn', `  Applied  ${t}  (tested)`, `    "${TESTED}"`, '    where: src/deep/path.ts'].join('\n'),
     );
-    beginTurn(sb.paths(), S1);
+    sb.hook('prompt', { session_id: 'one', prompt: 'x' });
     assert.match(sb.run(['checkpoint', 'show', '--session', S1]).env.data.text, /^Principle checkpoint — since your last review\n/);
   });
 
@@ -94,7 +94,8 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.equal(r.status, 5);
     assert.equal(r.env.errors[0]!.code, 'E_NEEDS_USER');
     assert.equal(sb.ledger().length, 0);
-    assert.equal(readJournal(sb.paths(), S1)[0]!.status, 'unreviewed');
+    const shown = sb.run(['checkpoint', 'show', '--session', S1]).env.data;
+    assert.deepEqual([shown.entries.length, shown.due], [1, true]);
   });
 
   it('commit confirms uses once each, honours --except, and never duplicates ledger events', () => {
@@ -103,7 +104,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.equal(first.status, 0, first.stdout);
     assert.equal(first.env.data.confirmed, 1);
     assert.equal(first.env.data.message, 'Checkpoint saved: 1 uses confirmed');
-    assert.deepEqual(readJournal(sb.paths(), S1).map((e) => e.status), ['confirmed', 'unreviewed']);
+    assert.deepEqual(sb.run(['checkpoint', 'show', '--session', S1]).env.data.entries.map((e: { id: string }) => e.id), [t]);
     const second = sb.run(['checkpoint', 'commit', '--session', S1, '--approved']);
     assert.equal(second.env.data.confirmed, 1);
     const again = sb.run(['checkpoint', 'commit', '--session', S1, '--approved']);
@@ -113,11 +114,15 @@ describe('journal, checkpoint and maturity (CLI)', () => {
 
   it('commit skips the ledger event when the ledger already holds that use', () => {
     record(S1, w);
-    sb.registry().appendLedger('user', [{ at: '2026-11-29T11:00:00Z', session: S1, id: w, mv: 1, outcome: 'confirmed' }]);
+    mkdirSync(join(sb.store, 'ledger'), { recursive: true });
+    appendFileSync(join(sb.store, 'ledger', '2026-11.jsonl'), `${JSON.stringify({ at: '2026-11-29T11:00:00Z', session: S1, id: w, mv: 1, outcome: 'confirmed' })}\n`);
     const r = sb.run(['checkpoint', 'commit', '--session', S1, '--approved']);
     assert.equal(r.env.data.confirmed, 1);
     assert.equal(sb.ledger().length, 1);
-    assert.equal(readJournal(sb.paths(), S1)[0]!.status, 'confirmed');
+    assert.equal(sb.run(['show', w]).env.data.maturity.confirmed, 1);
+    const after = sb.run(['checkpoint', 'show', '--session', S1]).env.data;
+    assert.deepEqual([after.entries.length, after.due], [0, false]);
+    assert.equal(sb.run(['pending']).env.data.held_count, 0);
   });
 
   it('three confirmed uses across checkpoints propose a promotion; commit --promote raises maturity', () => {
@@ -162,15 +167,15 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.equal(r.status, 2);
     assert.equal(r.env.errors[0]!.code, 'E_INVALID');
     assert.equal(sb.ledger().length, 0);
-    assert.equal(readJournal(sb.paths(), S1)[0]!.status, 'unreviewed');
+    const shown = sb.run(['checkpoint', 'show', '--session', S1]).env.data;
+    assert.deepEqual([shown.entries.length, shown.due], [1, true]);
     assert.equal(sb.run(['show', w]).env.data.version, 1);
   });
 
   it('a maturity pin keeps a principle from being proposed', () => {
     sb.run(['settings', 'set', 'maturity.thresholds.tested.confirmed_uses', '1']);
-    const registry = sb.registry();
-    const rec = registry.get(w);
-    registry.write('principle', { ...rec.entity, maturity_pin: { level: 'workshop', at: '2026-11-29T12:00:00Z' } }, rec.version);
+    const file = sb.principleFile(w);
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/\n---\n/, '\nmaturity_pin:\n  level: workshop\n  at: "2026-11-29T12:00:00Z"\n---\n'));
     record(S1, w);
     assert.deepEqual(sb.run(['checkpoint', 'show', '--session', S1]).env.data.promotions, []);
   });
@@ -187,7 +192,9 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     const last = shown.env.data.record.history.at(-1);
     assert.deepEqual([last.change, last.summary], ['maturity', 'correction: That was too broad here.']);
     assert.deepEqual(sb.ledger().map((e) => [e.id, e.outcome]), [[t, 'corrected']]);
-    assert.equal(readJournal(sb.paths(), S1)[0]!.status, 'corrected');
+    const afterCorrect = sb.run(['checkpoint', 'show', '--session', S1]).env.data;
+    assert.deepEqual([afterCorrect.entries.length, afterCorrect.due], [0, false]);
+    assert.equal(sb.run(['pending']).env.data.held_count, 0);
     assert.equal(shown.env.data.maturity.corrections, 1);
     record(S1, w);
     const again = sb.run(['checkpoint', 'correct', w, '--session', S1]);
@@ -200,7 +207,8 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     record(S1, w);
     const r = sb.run(['checkpoint', 'defer', '--session', S1]);
     assert.equal(r.env.data.message, 'Kept for later review');
-    assert.equal(readJournal(sb.paths(), S1)[0]!.status, 'unreviewed');
+    const shown = sb.run(['checkpoint', 'show', '--session', S1]).env.data;
+    assert.deepEqual([shown.entries.length, shown.due], [1, true]);
   });
 
   it('session-end with hold keeps entries; pending lists them; a new session sees them', () => {
@@ -209,7 +217,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     const end = sb.run(['checkpoint', 'session-end', '--session', S1]);
     assert.equal(end.status, 0, end.stdout);
     assert.deepEqual([end.env.data.policy, end.env.data.held], ['hold', 2]);
-    assert.deepEqual(readJournal(sb.paths(), S1).map((e) => e.status), ['held', 'held']);
+    assert.equal(sb.run(['pending']).env.data.held_count, 2);
 
     sb.run(['principle', 'draft'], 'statement: Prefer one clear example.\nrationale: Because examples teach fast.\napplies_when:\n  summary: writing docs\n');
     const p = sb.run(['pending']);
@@ -225,7 +233,8 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.equal(c.env.data.confirmed, 3);
     assert.equal(sb.run(['pending']).env.data.held_count, 0);
     assert.equal(sb.run(['pending']).env.data.text, 'Pending: 0 held checkpoint entries; 1 open drafts');
-    assert.deepEqual(readJournal(sb.paths(), S1).map((e) => e.status), ['confirmed', 'confirmed']);
+    const s1 = sb.run(['checkpoint', 'show', '--session', S1]).env.data;
+    assert.deepEqual([s1.entries.length, s1.due], [0, false]);
     assert.equal(sb.ledger().length, 3);
   });
 
@@ -234,7 +243,8 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     record(S1, w);
     const end = sb.run(['checkpoint', 'session-end', '--session', S1]);
     assert.deepEqual([end.env.data.policy, end.env.data.discarded], ['discard', 1]);
-    assert.equal(readJournal(sb.paths(), S1)[0]!.status, 'discarded');
+    const s1 = sb.run(['checkpoint', 'show', '--session', S1]).env.data;
+    assert.deepEqual([s1.entries.length, s1.due], [0, false]);
     assert.equal(sb.run(['pending']).env.data.held_count, 0);
     assert.equal(sb.ledger().length, 0);
 

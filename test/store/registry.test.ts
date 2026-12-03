@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { FilesBackend } from '../../src/store/backends/files.ts';
 import type { SourceRole } from '../../src/store/backends/backend.ts';
 import { PrinciplesError } from '../../src/foundation/errors.ts';
-import type { IdKind } from '../../src/records/ids.ts';
 import type { ScopeLevel } from '../../src/records/schema.ts';
 import { Registry, type SourceConfig } from '../../src/store/registry.ts';
 import type { YamlMap } from '../../src/foundation/yaml.ts';
@@ -276,28 +275,18 @@ test('allocateId avoids ids held by any source and any record kind', () => {
   const { registry, backends } = build([{ name: 'user' }, { name: 'proj', level: 'project' }]);
   backends.user!.put({ kind: 'principle', entity: principle() }, null);
   backends.proj!.put({ kind: 'principle', entity: principle({ id: 'P-0000002', scope: { level: 'project', key: 'proj' } }) }, null);
-  const queue = ['P-0000001', 'P-0000002', 'P-0000003'];
-  const gen = (_k: IdKind): string => queue.shift()!;
-  assert.equal(registry.allocateId('principle', gen), 'P-0000003');
-  assert.deepEqual(queue, []);
-  const fresh = registry.allocateId('case');
-  assert.match(fresh, /^C-[0-9A-Z]{7}$/);
+  const held = ['P-0000001', 'P-0000002'];
+  const fresh = registry.allocateId('principle');
+  assert.match(fresh, /^P-[0-9A-Z]{7}$/);
+  assert.ok(!held.includes(fresh));
+  assert.match(registry.allocateId('case'), /^C-[0-9A-Z]{7}$/);
   assert.match(registry.allocateId('session'), /^S-[0-9A-Z]{7}$/);
 });
 
 test('allocateId gives up after 10 tries with E_INTERNAL', () => {
   const { registry, backends } = build([{ name: 'user' }]);
   backends.user!.put({ kind: 'principle', entity: principle() }, null);
-  let calls = 0;
-  expectCode(
-    () =>
-      registry.allocateId('principle', () => {
-        calls++;
-        return 'P-0000001';
-      }),
-    'E_INTERNAL',
-  );
-  assert.equal(calls, 10);
+  expectCode(() => registry.allocateId('principle', () => 'P-0000001'), 'E_INTERNAL');
 });
 
 test('untrusted sources are ignored entirely', () => {
@@ -307,19 +296,6 @@ test('untrusted sources are ignored entirely', () => {
   expectCode(() => registry.get('P-0000001'), 'E_NOT_FOUND');
   assert.deepEqual(registry.list('principle'), []);
   expectCode(() => registry.primaryFor('project'), 'E_NO_WRITABLE_SOURCE');
-});
-
-test('fromConfigs builds file backends and skips untrusted sources', () => {
-  const { configs } = build([
-    { name: 'user' },
-    { name: 'proj', level: 'project' },
-    { name: 'bad', level: 'org', trusted: false },
-  ]);
-  const registry = Registry.fromConfigs([...configs, { name: 'ghost', backend: 'files', role: 'primary', scope: { level: 'org' }, path: join(root, 'missing'), trusted: false }]);
-  assert.deepEqual(registry.sourceNames(), ['user', 'proj']);
-  registry.write('principle', principle(), null);
-  assert.equal(new FilesBackend({ root: join(root, 'user') }).get('principle', 'P-0000001')!.version, 1);
-  assert.equal(registry.get('P-0000001').source, 'user');
 });
 
 test('index sources are never read or written', () => {

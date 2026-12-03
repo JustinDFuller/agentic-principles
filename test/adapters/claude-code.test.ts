@@ -4,8 +4,6 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { sessionTag } from '../../src/records/ids.ts';
-import { readJournal, writeJournal } from '../../src/checkpoints/journal.ts';
-import { loadSession } from '../../src/sessions/sessions.ts';
 import { CUE_TEXT, MARKERS, REQUIREMENT_CUE } from '../../src/vocabulary/vocabulary.ts';
 import { LAUNCHER, Sandbox } from '../cli/harness.ts';
 
@@ -41,6 +39,7 @@ describe('claude-code hooks', () => {
   };
   const SID = 'sess-1';
   const TAG = sessionTag(SID);
+  const EARLIER = sessionTag('earlier');
   const start = (source = 'startup') => hook('session-start', { session_id: SID, source });
   const ctxOf = (r: ReturnType<typeof hook>): string => r.json.hookSpecificOutput.additionalContext;
   const setup = (): string => {
@@ -60,9 +59,8 @@ describe('claude-code hooks', () => {
 
     it('initialized: card, index, pending, within the limit', () => {
       const id = setup();
-      writeJournal(sb.paths(), 'S-0000001', [
-        { type: 'applied', at: '2026-11-28T00:00:00Z', session: 'S-0000001', turn: 1, id, mv: 1, maturity: 'workshop', strength: 'should', review: 'needed', status: 'held' },
-      ]);
+      sb.run(['journal', 'record', '--session', EARLIER, id]);
+      sb.run(['checkpoint', 'session-end', '--session', EARLIER]);
       const r = start();
       const c = ctxOf(r);
       assert.ok(c.includes(`${ROOT}/principles`));
@@ -73,13 +71,13 @@ describe('claude-code hooks', () => {
     });
 
     it('compact resets injected', () => {
-      setup();
+      const id = setup();
       start();
-      const p = hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' });
-      assert.ok(p.stdout, p.stderr);
-      assert.equal(loadSession(sb.paths(), TAG)!.injected.length, 1);
+      const prompt = { session_id: SID, prompt: 'Should I delete this dead code?' };
+      assert.ok(ctxOf(hook('prompt', prompt)).includes(id));
+      assert.equal(hook('prompt', prompt).stdout, '');
       start('compact');
-      assert.deepEqual(loadSession(sb.paths(), TAG)!.injected, []);
+      assert.ok(ctxOf(hook('prompt', prompt)).includes(id));
     });
 
     it('an unattended session is recorded and makes gate halt without --headless', () => {
@@ -203,7 +201,7 @@ describe('claude-code hooks', () => {
 
     it('a corrupted config prints one systemMessage and exits 0', () => {
       setup();
-      writeFileSync(sb.paths().configPath, 'schema: [oops\n');
+      writeFileSync(join(sb.home, 'config.yaml'), 'schema: [oops\n');
       const r = hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' });
       assert.equal(r.status, 0);
       assert.match(r.json.systemMessage, /the prompt hook stopped/);
@@ -220,7 +218,7 @@ describe('claude-code hooks', () => {
       assert.ok(r.json.reason.includes('Principle checkpoint — this turn'));
       assert.ok(r.json.reason.includes(id));
       assert.ok(r.json.reason.includes('"Looks right — save"'));
-      assert.deepEqual(readJournal(sb.paths(), TAG).map((e) => e.id), [id]);
+      assert.deepEqual(sb.run(['checkpoint', 'show', '--session', TAG]).env.data.entries.map((e: { id: string }) => e.id), [id]);
     });
 
     it('does not block with the marker, or when stop_hook_active', () => {
@@ -291,7 +289,6 @@ describe('claude-code hooks', () => {
       hook('stop', { session_id: SID, stop_hook_active: true, last_assistant_message: `Applying ${id}: "x"` });
       const r = hook('session-end', { session_id: SID, reason: 'other' });
       assert.equal(r.stdout, '');
-      assert.equal(readJournal(sb.paths(), TAG)[0]!.status, 'held');
       assert.deepEqual(sb.run(['pending']).env.data.held_ids, [id]);
     });
   });

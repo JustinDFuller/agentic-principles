@@ -5,15 +5,20 @@ import { SCHEMAS, validate } from '../../records/schema.ts';
 import { slugify } from '../../drafts/similar.ts';
 import { describeChange } from '../../vocabulary/vocabulary.ts';
 import type { YamlMap, YamlValue } from '../../foundation/yaml.ts';
-import { asList, asMap, onlyKeys, openStore, parseCmd, parseInput, readStdin, requireText, requireVersion, sessionFlag, str } from '../common.ts';
+import { asList, asMap, onlyKeys, openStore, parseCmd, parseInput, readStdin, requireText, requireVersion, sessionFlag, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { PLACEHOLDER, buildQuotes, commitNext, renderCard, stable, truncateSummary } from '../records.ts';
 import { loadTarget } from './principle.ts';
 
 const SEMANTIC_FIELDS = ['term', 'definition', 'includes', 'excludes'];
 
+export const termDraftSpec: CommandSpec = {
+  usage: 'term draft [--session S-…] [--model <name>]',
+  options: { session: { type: 'string' }, model: { type: 'string' } },
+};
+
 export function termDraft(args: string[]): CommandResult {
-  const { values } = parseCmd(args, { session: { type: 'string' }, model: { type: 'string' } }, 'term draft [--session S-…] [--model <name>]');
+  const { values } = parseCmd(args, termDraftSpec);
   const session = sessionFlag(str(values, 'session'));
   const input = parseInput(readStdin(), 'term draft', 'term');
   onlyKeys(input, ['term', 'definition', 'includes', 'excludes', 'examples', 'quotes', 'origin']);
@@ -62,13 +67,13 @@ export function termDraft(args: string[]): CommandResult {
   };
 }
 
+export const termReviseSpec: CommandSpec = {
+  usage: 'term revise <id> --expected-version N [--editorial "<reason>"]',
+  options: { 'expected-version': { type: 'string' }, editorial: { type: 'string' }, session: { type: 'string' } },
+};
+
 export function termRevise(args: string[]): CommandResult {
-  const { values, positionals } = parseCmd(
-    args,
-    { 'expected-version': { type: 'string' }, editorial: { type: 'string' }, session: { type: 'string' } },
-    'term revise <id> --expected-version N [--editorial "<reason>"]',
-    { min: 1, max: 1 },
-  );
+  const { values, positionals } = parseCmd(args, termReviseSpec, { min: 1, max: 1 });
   const expected = requireVersion(str(values, 'expected-version'));
   const session = sessionFlag(str(values, 'session'));
   const patch = parseInput(readStdin(), `term revise ${positionals[0]} --expected-version ${expected}`, 'term');

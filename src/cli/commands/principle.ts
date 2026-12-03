@@ -7,7 +7,7 @@ import type { Registry, ResolvedRecord } from '../../store/registry.ts';
 import { findSimilar, slugify } from '../../drafts/similar.ts';
 import { MESSAGES, describeChange } from '../../vocabulary/vocabulary.ts';
 import type { YamlMap, YamlValue } from '../../foundation/yaml.ts';
-import { asList, asMap, onlyKeys, openStore, parseCmd, parseInput, readStdin, requireText, requireVersion, sessionFlag, str, flag } from '../common.ts';
+import { asList, asMap, onlyKeys, openStore, parseCmd, parseInput, readStdin, requireText, requireVersion, sessionFlag, str, flag, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { PLACEHOLDER, buildQuotes, checkTerms, commitNext, renderCard, stable, truncateSummary } from '../records.ts';
 
@@ -30,12 +30,13 @@ function firmSuffix(reason: string | undefined): string {
   return reason === undefined ? '' : ` (firm now: ${reason})`;
 }
 
+export const principleDraftSpec: CommandSpec = {
+  usage: 'principle draft [--session S-…] [--model <name>] [--firm-reason "<reason>"]',
+  options: { session: { type: 'string' }, model: { type: 'string' }, 'firm-reason': { type: 'string' } },
+};
+
 export function principleDraft(args: string[]): CommandResult {
-  const { values } = parseCmd(
-    args,
-    { session: { type: 'string' }, model: { type: 'string' }, 'firm-reason': { type: 'string' } },
-    'principle draft [--session S-…] [--model <name>] [--firm-reason "<reason>"]',
-  );
+  const { values } = parseCmd(args, principleDraftSpec);
   const session = sessionFlag(str(values, 'session'));
   const firmReason = str(values, 'firm-reason');
   const input = parseInput(readStdin(), 'principle draft', 'principle');
@@ -126,19 +127,19 @@ export function loadTarget(registry: Registry, idInput: string, expected: number
   return rec;
 }
 
+export const principleReviseSpec: CommandSpec = {
+  usage: 'principle revise <id> --expected-version N [--editorial "<reason>"] [--firming] [--firm-reason "<reason>"]',
+  options: {
+    'expected-version': { type: 'string' },
+    editorial: { type: 'string' },
+    firming: { type: 'boolean' },
+    'firm-reason': { type: 'string' },
+    session: { type: 'string' },
+  },
+};
+
 export function principleRevise(args: string[]): CommandResult {
-  const { values, positionals } = parseCmd(
-    args,
-    {
-      'expected-version': { type: 'string' },
-      editorial: { type: 'string' },
-      firming: { type: 'boolean' },
-      'firm-reason': { type: 'string' },
-      session: { type: 'string' },
-    },
-    'principle revise <id> --expected-version N [--editorial "<reason>"] [--firming] [--firm-reason "<reason>"]',
-    { min: 1, max: 1 },
-  );
+  const { values, positionals } = parseCmd(args, principleReviseSpec, { min: 1, max: 1 });
   const expected = requireVersion(str(values, 'expected-version'));
   const session = sessionFlag(str(values, 'session'));
   const firmReason = str(values, 'firm-reason');
@@ -233,13 +234,13 @@ export function principleRevise(args: string[]): CommandResult {
   };
 }
 
+export const principleRetireSpec: CommandSpec = {
+  usage: 'principle retire <id> --expected-version N --reason "<text>"',
+  options: { 'expected-version': { type: 'string' }, reason: { type: 'string' }, session: { type: 'string' } },
+};
+
 export function principleRetire(args: string[]): CommandResult {
-  const { values, positionals } = parseCmd(
-    args,
-    { 'expected-version': { type: 'string' }, reason: { type: 'string' }, session: { type: 'string' } },
-    'principle retire <id> --expected-version N --reason "<text>"',
-    { min: 1, max: 1 },
-  );
+  const { values, positionals } = parseCmd(args, principleRetireSpec, { min: 1, max: 1 });
   const expected = requireVersion(str(values, 'expected-version'));
   const reason = requireText(str(values, 'reason'), '--reason');
   const session = sessionFlag(str(values, 'session'));
@@ -274,13 +275,13 @@ export function principleRetire(args: string[]): CommandResult {
   };
 }
 
+export const principleMergeSpec: CommandSpec = {
+  usage: 'principle merge <id> --into <id2> --expected-version N',
+  options: { 'expected-version': { type: 'string' }, into: { type: 'string' }, session: { type: 'string' } },
+};
+
 export function principleMerge(args: string[]): CommandResult {
-  const { values, positionals } = parseCmd(
-    args,
-    { 'expected-version': { type: 'string' }, into: { type: 'string' }, session: { type: 'string' } },
-    'principle merge <id> --into <id2> --expected-version N',
-    { min: 1, max: 1 },
-  );
+  const { values, positionals } = parseCmd(args, principleMergeSpec, { min: 1, max: 1 });
   const expected = requireVersion(str(values, 'expected-version'));
   const intoRaw = str(values, 'into');
   if (intoRaw === undefined) throw new PrinciplesError('E_USAGE', '--into <id> is required', { hint: 'Usage: principles principle merge <id> --into <id2> --expected-version N' });

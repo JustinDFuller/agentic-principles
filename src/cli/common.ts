@@ -10,17 +10,22 @@ import { parseYaml, type YamlMap } from '../foundation/yaml.ts';
 
 export type FlagValues = Record<string, string | boolean | undefined>;
 
-export function parseCmd(args: string[], options: ParseArgsOptionsConfig, usage: string, positionals: { min: number; max: number } = { min: 0, max: 0 }): { values: FlagValues; positionals: string[] } {
+export interface CommandSpec {
+  usage: string;
+  options: ParseArgsOptionsConfig;
+}
+
+export function parseCmd(args: string[], spec: CommandSpec, positionals: { min: number; max: number } = { min: 0, max: 0 }): { values: FlagValues; positionals: string[] } {
   let parsed;
   try {
-    parsed = parseArgs({ args, options, allowPositionals: true, strict: true });
+    parsed = parseArgs({ args, options: spec.options, allowPositionals: true, strict: true });
   } catch (e) {
-    throw new PrinciplesError('E_USAGE', (e as Error).message, { hint: `Usage: principles ${usage}` });
+    throw new PrinciplesError('E_USAGE', (e as Error).message, { hint: `Usage: principles ${spec.usage}` });
   }
   const pos = parsed.positionals;
   if (pos.length < positionals.min || pos.length > positionals.max) {
     throw new PrinciplesError('E_USAGE', `expected ${positionals.min === positionals.max ? positionals.min : `${positionals.min}-${positionals.max}`} argument(s), got ${pos.length}`, {
-      hint: `Usage: principles ${usage}`,
+      hint: `Usage: principles ${spec.usage}`,
     });
   }
   return { values: parsed.values as FlagValues, positionals: pos };

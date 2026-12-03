@@ -3,12 +3,17 @@ import { createDraft } from '../../drafts/drafts.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { SCHEMAS, validate } from '../../records/schema.ts';
 import type { YamlMap } from '../../foundation/yaml.ts';
-import { asList, asMap, onlyKeys, openStore, parseCmd, parseInput, readStdin, sessionFlag, str } from '../common.ts';
+import { asList, asMap, onlyKeys, openStore, parseCmd, parseInput, readStdin, sessionFlag, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { PLACEHOLDER, commitNext, renderCard } from '../records.ts';
 
+export const caseDraftSpec: CommandSpec = {
+  usage: 'case draft [--session S-…]',
+  options: { session: { type: 'string' } },
+};
+
 export function caseDraft(args: string[]): CommandResult {
-  const { values } = parseCmd(args, { session: { type: 'string' } }, 'case draft [--session S-…]');
+  const { values } = parseCmd(args, caseDraftSpec);
   const session = sessionFlag(str(values, 'session'));
   const input = parseInput(readStdin(), 'case draft', 'case');
   onlyKeys(input, ['situation', 'principles', 'decision', 'resolution', 'outcome', 'feedback_quote', 'context', 'produced']);

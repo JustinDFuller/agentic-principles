@@ -1,17 +1,27 @@
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { effectiveSettings, validateSettingKey, withSetting } from '../../settings/settings.ts';
 import { writeConfig } from '../../store/config.ts';
-import { openStore, parseCmd, str } from '../common.ts';
+import { openStore, parseCmd, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 
+export const settingsShowSpec: CommandSpec = {
+  usage: 'settings show',
+  options: {},
+};
+
 export function settingsShow(args: string[]): CommandResult {
-  parseCmd(args, {}, 'settings show');
+  parseCmd(args, settingsShowSpec);
   const { config } = openStore();
   return { data: { profile: config.profile, settings: effectiveSettings(config) } };
 }
 
+export const settingsSetSpec: CommandSpec = {
+  usage: 'settings set <key> <value> [--basis P-XXXXXXX]',
+  options: { basis: { type: 'string' } },
+};
+
 export function settingsSet(args: string[]): CommandResult {
-  const { values, positionals } = parseCmd(args, { basis: { type: 'string' } }, 'settings set <key> <value> [--basis P-XXXXXXX]', { min: 2, max: 2 });
+  const { values, positionals } = parseCmd(args, settingsSetSpec, { min: 2, max: 2 });
   const [key, value] = positionals as [string, string];
   validateSettingKey(key);
   const { paths, config } = openStore();

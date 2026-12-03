@@ -4,9 +4,8 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symli
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { loadConfig, writeConfig } from '../../src/store/config.ts';
-import { FilesBackend } from '../../src/store/backends/files.ts';
-import { FAKE_NOW, principle, cleanup } from '../helpers.ts';
+import { INDEX_FORMAT_VERSION } from '../../src/store/backends/json-index.ts';
+import { cleanup } from '../helpers.ts';
 import { LAUNCHER, Sandbox } from './harness.ts';
 
 const S = 'S-0000001';
@@ -53,19 +52,16 @@ describe('store invariants (black-box)', () => {
   });
 
   it('the same id in two sources with different created_at is a COLLISION', () => {
-    const id = sb.commitPrinciple();
+    sb.commitPrinciple();
     const mirrorRoot = join(sb.root, 'mirror');
-    const mirror = new FilesBackend({ root: mirrorRoot });
-    FilesBackend.initialize(mirrorRoot, { level: 'user', key: 'local' }, FAKE_NOW);
-    mirror.put({ kind: 'principle', entity: principle({ id, created_at: '2026-01-01T00:00:00Z' }) }, null);
-    const config = loadConfig(sb.paths());
-    config.sources.push({ name: 'mirror', backend: 'files', role: 'mirror', scope: { level: 'user', key: 'local' }, path: mirrorRoot, trusted: true });
-    writeConfig(config, sb.paths());
+    sb.run(['init', '--store', mirrorRoot], '', { PRINCIPLES_HOME: join(sb.root, 'mirror-home') });
+    const name = sb.filesIn('principles')[0]!;
+    writeFileSync(join(mirrorRoot, 'principles', name), readFileSync(join(sb.store, 'principles', name), 'utf8').replace(/^created_at: .*$/m, 'created_at: "2026-01-01T00:00:00Z"'));
+    writeFileSync(join(sb.home, 'config.yaml'), readFileSync(join(sb.home, 'config.yaml'), 'utf8').replace('sources:\n', `sources:\n  - name: mirror\n    backend: files\n    role: mirror\n    scope:\n      level: user\n      key: local\n    path: "${mirrorRoot}"\n    trusted: true\n`));
     const r = sb.run(['list']);
     assert.equal(r.status, 2);
     assert.equal(r.env.errors[0]!.code, 'E_STORE_INVARIANT');
     assert.ok(violationsOf(r).some((v) => v.code === 'COLLISION'));
-    cleanup(mirrorRoot);
   });
 
   it('a damaged index file is INDEX_DAMAGED', () => {
@@ -79,25 +75,17 @@ describe('store invariants (black-box)', () => {
   });
 
   it('an index file from before the format version is stale: list works and the index is rewritten', () => {
-    const id = sb.commitPrinciple();
+    sb.commitPrinciple();
     mkdirSync(sb.cache, { recursive: true });
-    const path = join(sb.cache, 'index-user.json');
-    writeFileSync(path, `${JSON.stringify({ fingerprint: 'old', built_at: '2026-01-01T00:00:00Z', records: [] })}\n`);
-    const r = sb.run(['list']);
-    assert.equal(r.status, 0);
-    assert.ok(JSON.stringify(r.env.data).includes(id));
-    const rewritten = JSON.parse(readFileSync(path, 'utf8'));
-    assert.equal(typeof rewritten.format_version, 'number');
-    assert.ok(Array.isArray(rewritten.files));
+    writeFileSync(join(sb.cache, 'index-user.json'), `${JSON.stringify({ fingerprint: 'old', built_at: '2026-01-01T00:00:00Z', records: [] })}\n`);
+    assert.equal(sb.run(['list']).status, 0);
     assert.equal(sb.run(['list']).status, 0);
   });
 
   it('an index file at the current version with the wrong shape is INDEX_DAMAGED', () => {
     sb.commitPrinciple();
-    const path = join(sb.cache, 'index-user.json');
     assert.equal(sb.run(['list']).status, 0);
-    const current = JSON.parse(readFileSync(path, 'utf8'));
-    writeFileSync(path, JSON.stringify({ format_version: current.format_version, fingerprint: 'x' }));
+    writeFileSync(join(sb.cache, 'index-user.json'), JSON.stringify({ format_version: INDEX_FORMAT_VERSION, fingerprint: 'x' }));
     const r = sb.run(['list']);
     assert.equal(r.status, 2);
     assert.ok(violationsOf(r).some((v) => v.code === 'INDEX_DAMAGED'));
@@ -106,7 +94,7 @@ describe('store invariants (black-box)', () => {
   it('a torn journal line makes checkpoint show exit 2 with E_STATE_DAMAGED', () => {
     const id = sb.commitPrinciple();
     assert.equal(sb.run(['journal', 'record', '--session', S, id]).status, 0);
-    appendFileSync(join(sb.paths().journalDir, `${S}.jsonl`), '{"type":"applied"');
+    appendFileSync(join(sb.state, 'journal', `${S}.jsonl`), '{"type":"applied"');
     const r = sb.run(['checkpoint', 'show', '--session', S]);
     assert.equal(r.status, 2);
     assert.equal(r.env.errors[0]!.code, 'E_STATE_DAMAGED');

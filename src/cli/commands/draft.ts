@@ -5,12 +5,17 @@ import type { Paths } from '../../store/config.ts';
 import { clearConflict, loadSession } from '../../sessions/sessions.ts';
 import { MARKERS, MESSAGES } from '../../vocabulary/vocabulary.ts';
 import type { YamlMap, YamlValue } from '../../foundation/yaml.ts';
-import { asList, asMap, flag, openStore, parseCmd, str, summaryOf } from '../common.ts';
+import { asList, asMap, flag, openStore, parseCmd, str, summaryOf, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { renderCard } from '../records.ts';
 
+export const draftShowSpec: CommandSpec = {
+  usage: 'draft show <D-token>',
+  options: {},
+};
+
 export function draftShow(args: string[]): CommandResult {
-  const { positionals } = parseCmd(args, {}, 'draft show <D-token>', { min: 1, max: 1 });
+  const { positionals } = parseCmd(args, draftShowSpec, { min: 1, max: 1 });
   const { paths, registry } = openStore();
   const d = loadDraft(paths, positionals[0]!);
   return { data: { draft: d, status: d.committed !== undefined ? 'committed' : 'open', card: renderCard(d.kind, d.entity, registry, d.token) } };
@@ -30,8 +35,13 @@ function brief(d: Draft): Record<string, unknown> {
   };
 }
 
+export const draftListSpec: CommandSpec = {
+  usage: 'draft list [--all]',
+  options: { all: { type: 'boolean' } },
+};
+
 export function draftList(args: string[]): CommandResult {
-  const { values } = parseCmd(args, { all: { type: 'boolean' } }, 'draft list [--all]');
+  const { values } = parseCmd(args, draftListSpec);
   const { paths } = openStore();
   const all = flag(values, 'all');
   const drafts = all
@@ -40,8 +50,13 @@ export function draftList(args: string[]): CommandResult {
   return { data: { drafts: drafts.map(brief) } };
 }
 
+export const draftDiscardSpec: CommandSpec = {
+  usage: 'draft discard <D-token>',
+  options: {},
+};
+
 export function draftDiscard(args: string[]): CommandResult {
-  const { positionals } = parseCmd(args, {}, 'draft discard <D-token>', { min: 1, max: 1 });
+  const { positionals } = parseCmd(args, draftDiscardSpec, { min: 1, max: 1 });
   const { paths } = openStore();
   const d = discardDraft(paths, positionals[0]!);
   return { data: { discarded: d.token, message: `Discarded draft ${d.token}` } };
@@ -68,13 +83,13 @@ function clearSettledConflicts(paths: Paths, session: string, entity: YamlMap): 
   for (const c of s.conflicts) if (ids.includes(c.a) && ids.includes(c.b)) clearConflict(paths, session, c.a, c.b);
 }
 
+export const commitSpec: CommandSpec = {
+  usage: 'commit <D-token> --approved [--approval-quote "<user\'s words>"]',
+  options: { approved: { type: 'boolean' }, 'approval-quote': { type: 'string' } },
+};
+
 export function commit(args: string[]): CommandResult {
-  const { values, positionals } = parseCmd(
-    args,
-    { approved: { type: 'boolean' }, 'approval-quote': { type: 'string' } },
-    'commit <D-token> --approved [--approval-quote "<user\'s words>"]',
-    { min: 1, max: 1 },
-  );
+  const { values, positionals } = parseCmd(args, commitSpec, { min: 1, max: 1 });
   if (!flag(values, 'approved')) {
     throw new PrinciplesError('E_NEEDS_USER', 'a store write needs the user\'s approval of the exact wording', {
       hint: 'Show the card to the user first; commit only after they approve it (R4).',

@@ -8,12 +8,17 @@ import { checkStoreInvariants } from '../../store/invariants.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { RECORD_KINDS } from '../../records/ids.ts';
 import { openDrafts } from '../../drafts/drafts.ts';
-import { flag, parseCmd, str } from '../common.ts';
+import { flag, parseCmd, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { scanAll } from './doctor.ts';
 
+export const initSpec: CommandSpec = {
+  usage: 'init [--store <path>] [--git] [--scope-key local]',
+  options: { store: { type: 'string' }, git: { type: 'boolean' }, 'scope-key': { type: 'string' } },
+};
+
 export function init(args: string[]): CommandResult {
-  const { values } = parseCmd(args, { store: { type: 'string' }, git: { type: 'boolean' }, 'scope-key': { type: 'string' } }, 'init [--store <path>] [--git] [--scope-key local]');
+  const { values } = parseCmd(args, initSpec);
   const paths = resolvePaths();
   if (existsSync(paths.configPath)) {
     throw new PrinciplesError('E_ALREADY_EXISTS', `agentic-principles is already set up (${paths.configPath})`, {
@@ -70,8 +75,13 @@ export function init(args: string[]): CommandResult {
   };
 }
 
+export const statusSpec: CommandSpec = {
+  usage: 'status',
+  options: {},
+};
+
 export function status(args: string[]): CommandResult {
-  parseCmd(args, {}, 'status');
+  parseCmd(args, statusSpec);
   const paths = resolvePaths();
   if (!existsSync(paths.configPath)) {
     return {

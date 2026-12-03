@@ -25,7 +25,7 @@ export function stem(word: string): string {
   return w;
 }
 
-export function tokenize(text: string): string[] {
+function tokenize(text: string): string[] {
   return (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => !STOP.has(w)).map(stem);
 }
 

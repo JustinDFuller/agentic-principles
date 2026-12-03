@@ -6,14 +6,19 @@ import { resolveConflict } from '../../conflicts/resolve.ts';
 import { getSetting } from '../../settings/settings.ts';
 import { renderIndexLine, renderPrincipleCard, renderTermCard, renderTermIndexLine } from '../../vocabulary/vocabulary.ts';
 import type { YamlMap } from '../../foundation/yaml.ts';
-import { asList, intFlag, openStore, parseCmd, readStdin, requireSession, str, type Open } from '../common.ts';
+import { asList, intFlag, openStore, parseCmd, readStdin, requireSession, str, type Open, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { termMap } from '../records.ts';
 
 const round = (n: number): number => Math.round(n * 1000) / 1000;
 
+export const searchSpec: CommandSpec = {
+  usage: 'search "<query>" [--limit 5] [--kind principle|term]',
+  options: { limit: { type: 'string' }, kind: { type: 'string' } },
+};
+
 export function search(args: string[]): CommandResult {
-  const { values, positionals } = parseCmd(args, { limit: { type: 'string' }, kind: { type: 'string' } }, 'search "<query>" [--limit 5] [--kind principle|term]', { min: 1, max: 1 });
+  const { values, positionals } = parseCmd(args, searchSpec, { min: 1, max: 1 });
   const kind = str(values, 'kind') ?? 'principle';
   if (kind !== 'principle' && kind !== 'term') throw new PrinciplesError('E_USAGE', '--kind must be principle or term');
   const limit = intFlag(str(values, 'limit'), '--limit') ?? 5;
@@ -109,8 +114,13 @@ export function selectRelevant(open: Open, tag: string, prompt: string, topK: nu
   };
 }
 
+export const relevantSpec: CommandSpec = {
+  usage: 'relevant --session S-… [--top-k K] [--budget N]',
+  options: { session: { type: 'string' }, 'top-k': { type: 'string' }, budget: { type: 'string' } },
+};
+
 export function relevant(args: string[]): CommandResult {
-  const { values } = parseCmd(args, { session: { type: 'string' }, 'top-k': { type: 'string' }, budget: { type: 'string' } }, 'relevant --session S-… [--top-k K] [--budget N]');
+  const { values } = parseCmd(args, relevantSpec);
   const tag = requireSession(str(values, 'session'));
   const open = openStore();
   const prompt = readStdin();

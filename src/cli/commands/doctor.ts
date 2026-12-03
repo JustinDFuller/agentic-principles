@@ -7,7 +7,7 @@ import { PrinciplesError } from '../../foundation/errors.ts';
 import { recordKindOfId, type RecordKind } from '../../records/ids.ts';
 import { unknownTopLevelKeys, validate } from '../../records/schema.ts';
 import { parseFrontMatter, parseYaml } from '../../foundation/yaml.ts';
-import { flag, parseCmd } from '../common.ts';
+import { flag, parseCmd, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 
 export interface Issue {
@@ -130,8 +130,13 @@ export function scanAll(config: Config, fix: boolean): { issues: Issue[]; fixed:
   return { issues, fixed };
 }
 
+export const doctorSpec: CommandSpec = {
+  usage: 'doctor [--fix]',
+  options: { fix: { type: 'boolean' } },
+};
+
 export function doctor(args: string[]): CommandResult {
-  const { values } = parseCmd(args, { fix: { type: 'boolean' } }, 'doctor [--fix]');
+  const { values } = parseCmd(args, doctorSpec);
   const config = loadConfig(resolvePaths());
   const { issues, fixed } = scanAll(config, flag(values, 'fix'));
   const fixedKeys = new Set(fixed.map((f) => `${f.source}\t${f.locator}\t${f.code}`));
