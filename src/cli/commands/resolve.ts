@@ -1,9 +1,9 @@
-import { PrinciplesError } from '../../core/errors.ts';
-import { normalizeId } from '../../core/ids.ts';
-import { TRIGGERS, runGate, type Trigger } from '../../core/gate.ts';
-import { resolveConflict } from '../../core/resolve.ts';
-import type { Paths } from '../../core/config.ts';
-import { clearConflict, recordConflict } from '../../core/sessions.ts';
+import { PrinciplesError } from '../../foundation/errors.ts';
+import { normalizeId } from '../../records/ids.ts';
+import { TRIGGERS, runGate, type Trigger } from '../../gate/gate.ts';
+import { resolveConflict } from '../../conflicts/resolve.ts';
+import type { Paths } from '../../store/config.ts';
+import { clearConflict, recordConflict } from '../../sessions/sessions.ts';
 import { flag, openStore, parseCmd, readStdin, requireSession, sessionFlag, str } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 

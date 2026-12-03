@@ -1,6 +1,6 @@
-import { renderPromptHeader } from '../../core/protocol-card.ts';
-import { attendedFromEnv, beginTurn, loadSession, startSession } from '../../core/sessions.ts';
-import { getSetting } from '../../core/settings.ts';
+import { renderPromptHeader } from '../../vocabulary/protocol-card.ts';
+import { attendedFromEnv, beginTurn, loadSession, startSession } from '../../sessions/sessions.ts';
+import { getSetting } from '../../settings/settings.ts';
 import { selectRelevant } from '../../cli/commands/retrieve.ts';
 import { hookJson, isInitialized, openStoreFor, type HookCtx } from './common.ts';
 

@@ -1,11 +1,11 @@
 import { readSync } from 'node:fs';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
-import { loadConfig, openRegistry, resolvePaths, type Config, type Paths } from '../core/config.ts';
-import { PrinciplesError } from '../core/errors.ts';
-import { isId, normalizeId } from '../core/ids.ts';
-import type { Registry } from '../core/registry.ts';
-import { STDIN_EXAMPLES } from '../core/vocabulary.ts';
-import { parseYaml, type YamlMap } from '../core/yaml.ts';
+import { loadConfig, openRegistry, resolvePaths, type Config, type Paths } from '../store/config.ts';
+import { PrinciplesError } from '../foundation/errors.ts';
+import { isId, normalizeId } from '../records/ids.ts';
+import type { Registry } from '../store/registry.ts';
+import { STDIN_EXAMPLES } from '../vocabulary/vocabulary.ts';
+import { parseYaml, type YamlMap } from '../foundation/yaml.ts';
 
 export type FlagValues = Record<string, string | boolean | undefined>;
 

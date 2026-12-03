@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { DIRS, FilesBackend, SOURCE_FILE } from '../../backends/files.ts';
-import { sourceConfigs, type Config } from '../../core/config.ts';
-import { PrinciplesError } from '../../core/errors.ts';
-import { recordKindOfId, type RecordKind } from '../../core/ids.ts';
-import { unknownTopLevelKeys, validate } from '../../core/model.ts';
-import { parseFrontMatter, parseYaml } from '../../core/yaml.ts';
+import { DIRS, FilesBackend, SOURCE_FILE } from '../../store/backends/files.ts';
+import { sourceConfigs, type Config } from '../../store/config.ts';
+import { PrinciplesError } from '../../foundation/errors.ts';
+import { recordKindOfId, type RecordKind } from '../../records/ids.ts';
+import { unknownTopLevelKeys, validate } from '../../records/schema.ts';
+import { parseFrontMatter, parseYaml } from '../../foundation/yaml.ts';
 import { flag, openStore, parseCmd } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 

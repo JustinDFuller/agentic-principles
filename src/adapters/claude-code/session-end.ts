@@ -1,4 +1,4 @@
-import { endSession } from '../../core/checkpoint.ts';
+import { endSession } from '../../checkpoints/checkpoint.ts';
 import { isInitialized, openStoreFor, type HookCtx } from './common.ts';
 
 export function sessionEnd({ paths, tag }: HookCtx): undefined {

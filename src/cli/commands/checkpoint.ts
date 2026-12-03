@@ -1,9 +1,9 @@
-import { buildCheckpoint, commitCheckpoint, correctUse, endSession } from '../../core/checkpoint.ts';
-import { openDrafts } from '../../core/drafts.ts';
-import { PrinciplesError } from '../../core/errors.ts';
-import { pendingEntries } from '../../core/journal.ts';
-import { markCheckpointAction } from '../../core/sessions.ts';
-import { CHECKPOINT_MESSAGES } from '../../core/vocabulary.ts';
+import { buildCheckpoint, commitCheckpoint, correctUse, endSession } from '../../checkpoints/checkpoint.ts';
+import { openDrafts } from '../../drafts/drafts.ts';
+import { PrinciplesError } from '../../foundation/errors.ts';
+import { pendingEntries } from '../../checkpoints/journal.ts';
+import { markCheckpointAction } from '../../sessions/sessions.ts';
+import { CHECKPOINT_MESSAGES } from '../../vocabulary/vocabulary.ts';
 import { flag, idList, openStore, parseCmd, readStdin, requireSession, str } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { summaryOf } from '../common.ts';

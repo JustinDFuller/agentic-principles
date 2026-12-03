@@ -1,13 +1,13 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { YamlMap } from '../src/core/yaml.ts';
-import { FilesBackend } from '../src/backends/files.ts';
-import type { SourceRole } from '../src/backends/backend.ts';
-import type { ScopeLevel } from '../src/core/model.ts';
-import { resolvePaths, type Config, type Paths } from '../src/core/config.ts';
-import type { RecordKind } from '../src/core/ids.ts';
-import { Registry } from '../src/core/registry.ts';
+import type { YamlMap } from '../src/foundation/yaml.ts';
+import { FilesBackend } from '../src/store/backends/files.ts';
+import type { SourceRole } from '../src/store/backends/backend.ts';
+import type { ScopeLevel } from '../src/records/schema.ts';
+import { resolvePaths, type Config, type Paths } from '../src/store/config.ts';
+import type { RecordKind } from '../src/records/ids.ts';
+import { Registry } from '../src/store/registry.ts';
 
 export const FAKE_NOW = '2026-11-29T12:00:00Z';
 export const STORE_A = 'st_AAAAAAAA';

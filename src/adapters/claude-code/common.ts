@@ -1,8 +1,8 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { loadConfig, openRegistry, resolvePaths, type Config, type Paths } from '../../core/config.ts';
-import { sessionTag } from '../../core/ids.ts';
-import type { Registry } from '../../core/registry.ts';
+import { loadConfig, openRegistry, resolvePaths, type Config, type Paths } from '../../store/config.ts';
+import { sessionTag } from '../../records/ids.ts';
+import type { Registry } from '../../store/registry.ts';
 
 // Shared by the Claude Code hook handlers. Each handler returns the exact
 // text to print on stdout (or undefined for nothing); hook.ts does the

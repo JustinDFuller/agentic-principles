@@ -1,0 +1,75 @@
+# Architecture
+
+agentic-principles finds out a user's principles, stores them, and gives them to an agent so it works from them instead of its trained defaults. The design and the reasons behind it are in [`plans/`](../plans/). This page says where each part lives and which invariants protect it.
+
+## Where things live
+
+| Domain | Folder | What it is |
+|---|---|---|
+| Foundation | `src/foundation/` | Errors with stable codes, the clock, atomic file writes, and the strict YAML subset used for every file and every stdin. |
+| Records | `src/records/` | The four record kinds (principle, term, relation, case), their ids, their schemas and validation, and the check for wording that's too firm. |
+| Store | `src/store/` | Sources and the registry that composes them, config loading, and the backends: `files` (canonical, human-editable) and `json-index` (derived, for speed). |
+| Drafts | `src/drafts/` | Two-step writes (draft, then commit with the user's approval), near-duplicate detection, and slugs. |
+| Gate | `src/gate/` | What the agent should do at a trigger: apply, elicit, resolve, route a requirement, or nothing. The user's settings are applied here. |
+| Conflicts | `src/conflicts/` | Resolution of two principles from recorded relations and meta-principles only. |
+| Retrieval | `src/retrieval/` | Scoring principles against text, choosing what to inject for a prompt, and resolving pairs of injected principles. |
+| Checkpoints | `src/checkpoints/` | The session journal of principles applied, the checkpoint the user reviews, and maturity computed from confirmed uses. |
+| Sessions | `src/sessions/` | Per-session state: turn, injected principles, attended or not, open conflicts. |
+| Settings | `src/settings/` | Profiles (`hands-on`) and validated overrides. |
+| Vocabulary | `src/vocabulary/` | Every sentence a user or agent reads: cards, legend, checkpoint, markers, the protocol card, hook reasons. |
+| CLI | `src/cli/` | `principles …`: one JSON envelope per command, stable exit codes. The only writer of the store. |
+| Claude Code adapter | `src/adapters/claude-code/` | Hook translators: Claude Code hook JSON in, CLI behavior, Claude Code hook JSON out. |
+
+Outside `src/`:
+- `PROTOCOL.md`: the protocol in plain prose, for any harness.
+- `skills/` and `hooks/hooks.json`: the Claude Code plugin.
+- `evals/`: behavior tests run against real models.
+- `scripts/`: the benchmark and the eval runner.
+
+**Dependencies point one way**, from the edges inward: adapter → CLI → feature domains → store → records → foundation. Every feature domain reads its text from vocabulary, and nothing below the CLI prints.
+
+## Invariants
+
+Each command checks its invariants before it does anything else. A violation stops the command with a stable error code and a message that says exactly what is wrong and how to fix it. Nothing falls back or quietly skips.
+
+### Store
+Checked when the registry opens:
+- `config.yaml` exists and is valid. Otherwise `E_NOT_INITIALIZED` or `E_INVALID`.
+- Every trusted source's path exists and has a `SOURCE.yaml`.
+- Every record file parses and passes its schema.
+- No id names unrelated records in two sources. The same lineage (same `origin_store` and `created_at`) is a copy, not a collision.
+- Every reference resolves: a principle's terms, a relation's endpoints, and successors.
+
+A violation stops the command with `E_STORE_INVARIANT`, listing each broken file. `principles doctor` is the only command that opens a broken store, because its job is to report and repair.
+
+### Records
+- Ids are a kind prefix plus 7 Crockford base32 characters, and never encode scope.
+- A statement is one sentence of at most 200 characters.
+- A rationale starts with "Because".
+- A `workshop` principle has no `must` and no absolute words, unless the draft carried `--firm-reason`.
+
+### Drafts
+- A token exists, hasn't expired, and was created by this CLI.
+- `commit` requires `--approved`. Without it: `E_NEEDS_USER`.
+- A revision commits only if the record is still at the version it was drafted from. Otherwise `E_VERSION_CONFLICT`.
+
+### Conflicts
+- Precedence comes only from recorded relations and meta-principles.
+- With no applicable rule, the result is `unresolved` and the user decides. No default, scope order or strength order is assumed.
+
+### Checkpoints
+- Each principle counts toward maturity at most once per session.
+- A checkpoint counts as reviewed only after `checkpoint commit`, `correct` or `defer`. Running `checkpoint show` doesn't count.
+
+### Claude Code adapter
+- Hook stdin is valid hook JSON with a `session_id`.
+- **Hooks never block a session for an error.** A violation prints one `systemMessage` that names it and the fix. Not being set up is a normal state: one notice at startup, then silence.
+- **Whether a session is attended is decided by the adapter, from Claude Code's environment, not by the model.**
+
+## A session, end to end
+
+1. **SessionStart** records the session and whether it's attended. It injects the protocol card, the principle index, and anything pending from earlier sessions.
+2. **UserPromptSubmit** injects the principles relevant to the prompt, a line for each pair of them (resolved by a recorded rule, or flagged as a conflict), and a cue when the prompt looks like a correction, a preference or a requirement.
+3. **The agent** runs `principles gate` at a trigger, and follows `data.action` and `next[]`. It drafts and asks; the user approves; the agent commits.
+4. **Stop** records the principles cited in the reply, then blocks once if a draft wasn't shown, a conflict wasn't raised, or a checkpoint is due and missing from the reply.
+5. **SessionEnd** applies the user's policy to anything left unreviewed (by default, hold it for next time).

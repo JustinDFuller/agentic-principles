@@ -1,9 +1,9 @@
-import { openDrafts } from '../../core/drafts.ts';
-import { readJournal, recordApplied } from '../../core/journal.ts';
-import { buildCheckpoint } from '../../core/checkpoint.ts';
-import { renderStopCheckpointFallbackReason, renderStopCheckpointReason, renderStopConflictReason, renderStopDraftReason } from '../../core/protocol-card.ts';
-import { ensureSession } from '../../core/sessions.ts';
-import { MARKERS, citedPrincipleIds } from '../../core/vocabulary.ts';
+import { openDrafts } from '../../drafts/drafts.ts';
+import { readJournal, recordApplied } from '../../checkpoints/journal.ts';
+import { buildCheckpoint } from '../../checkpoints/checkpoint.ts';
+import { renderStopCheckpointFallbackReason, renderStopCheckpointReason, renderStopConflictReason, renderStopDraftReason } from '../../vocabulary/protocol-card.ts';
+import { ensureSession } from '../../sessions/sessions.ts';
+import { MARKERS, citedPrincipleIds } from '../../vocabulary/vocabulary.ts';
 import { cliPath, hookJson, isInitialized, openStoreFor, type HookCtx } from './common.ts';
 
 export function stop({ input, paths, tag }: HookCtx): string | undefined {

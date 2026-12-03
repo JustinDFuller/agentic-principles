@@ -5,12 +5,12 @@
 
 process.env.PRINCIPLES_FAKE_NOW = '2026-11-29T12:00:00Z';
 
-import { FilesBackend } from '../../src/backends/files.ts';
+import { FilesBackend } from '../../src/store/backends/files.ts';
 import { init } from '../../src/cli/commands/setup.ts';
-import { loadConfig, openRegistry, resolvePaths } from '../../src/core/config.ts';
-import { assertValid } from '../../src/core/model.ts';
-import type { RecordKind } from '../../src/core/ids.ts';
-import type { YamlMap } from '../../src/core/yaml.ts';
+import { loadConfig, openRegistry, resolvePaths } from '../../src/store/config.ts';
+import { assertValid } from '../../src/records/schema.ts';
+import type { RecordKind } from '../../src/records/ids.ts';
+import type { YamlMap } from '../../src/foundation/yaml.ts';
 
 const AT = '2026-11-29T12:00:00Z';
 const FIXTURES = ['empty', 'basic', 'basic-stable', 'conflict-relation', 'rejected'] as const;

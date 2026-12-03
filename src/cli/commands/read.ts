@@ -1,10 +1,10 @@
-import { loadDraft } from '../../core/drafts.ts';
-import { PrinciplesError } from '../../core/errors.ts';
-import { kindOfId, normalizeId, RECORD_KINDS, type RecordKind } from '../../core/ids.ts';
-import { maturityEvidence, thresholdsFrom } from '../../core/maturity.ts';
-import { getSetting } from '../../core/settings.ts';
-import { MESSAGES, renderIndexLine, renderLegend, renderRelationLine } from '../../core/vocabulary.ts';
-import type { YamlMap } from '../../core/yaml.ts';
+import { loadDraft } from '../../drafts/drafts.ts';
+import { PrinciplesError } from '../../foundation/errors.ts';
+import { kindOfId, normalizeId, RECORD_KINDS, type RecordKind } from '../../records/ids.ts';
+import { maturityEvidence, thresholdsFrom } from '../../checkpoints/maturity.ts';
+import { getSetting } from '../../settings/settings.ts';
+import { MESSAGES, renderIndexLine, renderLegend, renderRelationLine } from '../../vocabulary/vocabulary.ts';
+import type { YamlMap } from '../../foundation/yaml.ts';
 import { asList, asMap, openStore, parseCmd, str } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { renderCard } from '../records.ts';

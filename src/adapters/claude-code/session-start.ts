@@ -1,9 +1,9 @@
-import { openDrafts } from '../../core/drafts.ts';
-import { pendingEntries } from '../../core/journal.ts';
-import { renderNotSetUpNotice, renderPendingNotice, renderProtocolCard, renderUnattendedNotice } from '../../core/protocol-card.ts';
-import { attendedFromEnv, startSession, type SessionSource } from '../../core/sessions.ts';
-import { getSetting } from '../../core/settings.ts';
-import { MESSAGES } from '../../core/vocabulary.ts';
+import { openDrafts } from '../../drafts/drafts.ts';
+import { pendingEntries } from '../../checkpoints/journal.ts';
+import { renderNotSetUpNotice, renderPendingNotice, renderProtocolCard, renderUnattendedNotice } from '../../vocabulary/protocol-card.ts';
+import { attendedFromEnv, startSession, type SessionSource } from '../../sessions/sessions.ts';
+import { getSetting } from '../../settings/settings.ts';
+import { MESSAGES } from '../../vocabulary/vocabulary.ts';
 import { renderIndex } from '../../cli/commands/read.ts';
 import { cliPath, hookJson, isInitialized, openStoreFor, protocolPath, type HookCtx } from './common.ts';
 

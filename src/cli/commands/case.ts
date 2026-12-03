@@ -1,8 +1,8 @@
-import { now } from '../../core/clock.ts';
-import { createDraft } from '../../core/drafts.ts';
-import { PrinciplesError } from '../../core/errors.ts';
-import { SCHEMAS, validate } from '../../core/model.ts';
-import type { YamlMap } from '../../core/yaml.ts';
+import { now } from '../../foundation/clock.ts';
+import { createDraft } from '../../drafts/drafts.ts';
+import { PrinciplesError } from '../../foundation/errors.ts';
+import { SCHEMAS, validate } from '../../records/schema.ts';
+import type { YamlMap } from '../../foundation/yaml.ts';
 import { asList, asMap, onlyKeys, openStore, parseCmd, parseInput, readStdin, sessionFlag, str } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { PLACEHOLDER, commitNext, renderCard } from '../records.ts';

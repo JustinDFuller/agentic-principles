@@ -1,12 +1,12 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { FilesBackend } from '../../backends/files.ts';
-import { now } from '../../core/clock.ts';
-import { abbreviateHome, expandHome, loadConfig, openRegistry, resolvePaths, writeConfig, CONFIG_SCHEMA, type Config } from '../../core/config.ts';
-import { PrinciplesError } from '../../core/errors.ts';
-import { RECORD_KINDS } from '../../core/ids.ts';
-import { openDrafts } from '../../core/drafts.ts';
+import { FilesBackend } from '../../store/backends/files.ts';
+import { now } from '../../foundation/clock.ts';
+import { abbreviateHome, expandHome, loadConfig, openRegistry, resolvePaths, writeConfig, CONFIG_SCHEMA, type Config } from '../../store/config.ts';
+import { PrinciplesError } from '../../foundation/errors.ts';
+import { RECORD_KINDS } from '../../records/ids.ts';
+import { openDrafts } from '../../drafts/drafts.ts';
 import { flag, parseCmd, str } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { scanAll } from './doctor.ts';

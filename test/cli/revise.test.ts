@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { parseFrontMatter } from '../../src/core/yaml.ts';
+import { parseFrontMatter } from '../../src/foundation/yaml.ts';
 import { Sandbox } from './harness.ts';
 
 describe('revisions, retire and merge', () => {

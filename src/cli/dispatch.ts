@@ -1,4 +1,4 @@
-import { PrinciplesError } from '../core/errors.ts';
+import { PrinciplesError } from '../foundation/errors.ts';
 import { errorEnvelope, okEnvelope, type CommandResult, type Envelope } from './envelope.ts';
 import { caseDraft } from './commands/case.ts';
 import { checkpointCommit, checkpointCorrect, checkpointDefer, checkpointSessionEnd, checkpointShow, pending } from './commands/checkpoint.ts';

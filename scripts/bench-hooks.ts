@@ -5,8 +5,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { loadConfig, openRegistry, resolvePaths } from '../src/core/config.ts';
-import type { YamlMap } from '../src/core/yaml.ts';
+import { loadConfig, openRegistry, resolvePaths } from '../src/store/config.ts';
+import type { YamlMap } from '../src/foundation/yaml.ts';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const tmp = mkdtempSync(join(tmpdir(), 'principles-bench-'));

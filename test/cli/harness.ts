@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { LedgerEvent } from '../../src/backends/backend.ts';
-import { loadConfig, openRegistry, resolvePaths, type Paths } from '../../src/core/config.ts';
-import type { Registry } from '../../src/core/registry.ts';
+import type { LedgerEvent } from '../../src/store/backends/backend.ts';
+import { loadConfig, openRegistry, resolvePaths, type Paths } from '../../src/store/config.ts';
+import type { Registry } from '../../src/store/registry.ts';
 import { cleanup, tmpDir } from '../helpers.ts';
 
 export const LAUNCHER = resolve(import.meta.dirname, '..', '..', 'principles');

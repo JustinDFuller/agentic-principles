@@ -1,7 +1,7 @@
-import { openDrafts } from '../../core/drafts.ts';
-import { readJournal } from '../../core/journal.ts';
-import { renderPreCompactInstructions } from '../../core/protocol-card.ts';
-import { loadSession } from '../../core/sessions.ts';
+import { openDrafts } from '../../drafts/drafts.ts';
+import { readJournal } from '../../checkpoints/journal.ts';
+import { renderPreCompactInstructions } from '../../vocabulary/protocol-card.ts';
+import { loadSession } from '../../sessions/sessions.ts';
 import { isInitialized, type HookCtx } from './common.ts';
 
 export function preCompact({ paths, tag }: HookCtx): string | undefined {

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { sessionTag } from '../../src/core/ids.ts';
-import { loadSession, startSession } from '../../src/core/sessions.ts';
-import { REQUIREMENT_CUE, renderIndexLine } from '../../src/core/vocabulary.ts';
+import { sessionTag } from '../../src/records/ids.ts';
+import { loadSession, startSession } from '../../src/sessions/sessions.ts';
+import { REQUIREMENT_CUE, renderIndexLine } from '../../src/vocabulary/vocabulary.ts';
 import { Sandbox } from './harness.ts';
 
 const S1 = sessionTag('one');

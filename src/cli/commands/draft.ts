@@ -1,10 +1,10 @@
-import { now } from '../../core/clock.ts';
-import { discardDraft, listDrafts, loadDraft, markCommitted, isExpired, recentlyCommitted, type Draft } from '../../core/drafts.ts';
-import { PrinciplesError } from '../../core/errors.ts';
-import type { Paths } from '../../core/config.ts';
-import { clearConflict, loadSession } from '../../core/sessions.ts';
-import { MARKERS, MESSAGES } from '../../core/vocabulary.ts';
-import type { YamlMap, YamlValue } from '../../core/yaml.ts';
+import { now } from '../../foundation/clock.ts';
+import { discardDraft, listDrafts, loadDraft, markCommitted, isExpired, recentlyCommitted, type Draft } from '../../drafts/drafts.ts';
+import { PrinciplesError } from '../../foundation/errors.ts';
+import type { Paths } from '../../store/config.ts';
+import { clearConflict, loadSession } from '../../sessions/sessions.ts';
+import { MARKERS, MESSAGES } from '../../vocabulary/vocabulary.ts';
+import type { YamlMap, YamlValue } from '../../foundation/yaml.ts';
 import { asList, asMap, flag, openStore, parseCmd, str, summaryOf } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { renderCard } from '../records.ts';

@@ -1,4 +1,4 @@
-import { PrinciplesError, type ErrorCode, type ErrorDetail } from '../core/errors.ts';
+import { PrinciplesError, type ErrorCode, type ErrorDetail } from '../foundation/errors.ts';
 
 // stdout is always exactly one JSON object and a newline. Exit codes are part
 // of the contract: skills and hooks branch on them.

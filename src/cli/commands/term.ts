@@ -1,10 +1,10 @@
-import { now } from '../../core/clock.ts';
-import { createDraft } from '../../core/drafts.ts';
-import { PrinciplesError } from '../../core/errors.ts';
-import { SCHEMAS, validate } from '../../core/model.ts';
-import { slugify } from '../../core/similar.ts';
-import { describeChange } from '../../core/vocabulary.ts';
-import type { YamlMap, YamlValue } from '../../core/yaml.ts';
+import { now } from '../../foundation/clock.ts';
+import { createDraft } from '../../drafts/drafts.ts';
+import { PrinciplesError } from '../../foundation/errors.ts';
+import { SCHEMAS, validate } from '../../records/schema.ts';
+import { slugify } from '../../drafts/similar.ts';
+import { describeChange } from '../../vocabulary/vocabulary.ts';
+import type { YamlMap, YamlValue } from '../../foundation/yaml.ts';
 import { asList, asMap, onlyKeys, openStore, parseCmd, parseInput, readStdin, requireText, requireVersion, sessionFlag, str } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { PLACEHOLDER, buildQuotes, commitNext, renderCard, stable, truncateSummary } from '../records.ts';

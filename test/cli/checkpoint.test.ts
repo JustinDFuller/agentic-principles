@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { sessionTag } from '../../src/core/ids.ts';
-import { readJournal } from '../../src/core/journal.ts';
-import { beginTurn } from '../../src/core/sessions.ts';
+import { sessionTag } from '../../src/records/ids.ts';
+import { readJournal } from '../../src/checkpoints/journal.ts';
+import { beginTurn } from '../../src/sessions/sessions.ts';
 import { Sandbox } from './harness.ts';
 
 const S1 = sessionTag('one');

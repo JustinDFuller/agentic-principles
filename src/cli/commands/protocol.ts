@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadConfig, openRegistry, resolvePaths } from '../../core/config.ts';
-import { renderProtocolCard } from '../../core/protocol-card.ts';
-import { getSetting } from '../../core/settings.ts';
+import { loadConfig, openRegistry, resolvePaths } from '../../store/config.ts';
+import { renderProtocolCard } from '../../vocabulary/protocol-card.ts';
+import { getSetting } from '../../settings/settings.ts';
 import { existsSync } from 'node:fs';
 import { parseCmd, sessionFlag, str } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';

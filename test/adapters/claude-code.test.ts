@@ -3,10 +3,10 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { sessionTag } from '../../src/core/ids.ts';
-import { readJournal, writeJournal } from '../../src/core/journal.ts';
-import { loadSession } from '../../src/core/sessions.ts';
-import { CUE_TEXT, MARKERS, REQUIREMENT_CUE } from '../../src/core/vocabulary.ts';
+import { sessionTag } from '../../src/records/ids.ts';
+import { readJournal, writeJournal } from '../../src/checkpoints/journal.ts';
+import { loadSession } from '../../src/sessions/sessions.ts';
+import { CUE_TEXT, MARKERS, REQUIREMENT_CUE } from '../../src/vocabulary/vocabulary.ts';
 import { LAUNCHER, Sandbox } from '../cli/harness.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');

@@ -1,9 +1,9 @@
-import { now } from '../core/clock.ts';
-import { PrinciplesError } from '../core/errors.ts';
-import type { RecordKind } from '../core/ids.ts';
-import type { Registry } from '../core/registry.ts';
-import { renderCaseSummary, renderPrincipleCard, renderRelationLine, renderTermCard } from '../core/vocabulary.ts';
-import type { YamlMap, YamlValue } from '../core/yaml.ts';
+import { now } from '../foundation/clock.ts';
+import { PrinciplesError } from '../foundation/errors.ts';
+import type { RecordKind } from '../records/ids.ts';
+import type { Registry } from '../store/registry.ts';
+import { renderCaseSummary, renderPrincipleCard, renderRelationLine, renderTermCard } from '../vocabulary/vocabulary.ts';
+import type { YamlMap, YamlValue } from '../foundation/yaml.ts';
 import { asList, asMap } from './common.ts';
 
 // Helpers shared by the draft-producing commands.

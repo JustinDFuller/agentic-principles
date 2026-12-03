@@ -1,7 +1,7 @@
-import { citedPrincipleIds } from '../../core/vocabulary.ts';
-import { recordApplied } from '../../core/journal.ts';
-import { PrinciplesError } from '../../core/errors.ts';
-import { normalizeId } from '../../core/ids.ts';
+import { citedPrincipleIds } from '../../vocabulary/vocabulary.ts';
+import { recordApplied } from '../../checkpoints/journal.ts';
+import { PrinciplesError } from '../../foundation/errors.ts';
+import { normalizeId } from '../../records/ids.ts';
 import { openStore, parseCmd, readStdin, requireSession, str } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 

@@ -86,7 +86,7 @@ describe('plugin consistency', () => {
 
   it('every flag after a command phrase is a known flag (union of all commands)', () => {
     const unknown = new Set<string>();
-    for (const f of [...files, 'src/core/protocol-card.ts']) {
+    for (const f of [...files, 'src/vocabulary/protocol-card.ts']) {
       for (const p of phrases(f)) for (const m of `${p.w2 ?? ''}${p.rest}`.matchAll(/--([a-z][a-z-]*)/g)) if (!flagsKnown.has(m[1]!)) unknown.add(`--${m[1]}`);
     }
     assert.deepEqual([...unknown], []);

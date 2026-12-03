@@ -1,6 +1,6 @@
-import { PrinciplesError } from '../../core/errors.ts';
-import { effectiveSettings, validateSettingKey, withSetting } from '../../core/settings.ts';
-import { writeConfig } from '../../core/config.ts';
+import { PrinciplesError } from '../../foundation/errors.ts';
+import { effectiveSettings, validateSettingKey, withSetting } from '../../settings/settings.ts';
+import { writeConfig } from '../../store/config.ts';
 import { openStore, parseCmd, str } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 
