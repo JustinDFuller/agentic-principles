@@ -32,6 +32,8 @@ Outside `src/`:
 
 Each command checks its invariants before it does anything else. A violation stops the command with a stable error code and a message that says exactly what is wrong and how to fix it. Nothing falls back or quietly skips.
 
+Files and folders whose names start with `.` (temporary files, `.DS_Store`, lock files) are ignored by the store and by bookkeeping scans.
+
 ### Store
 Checked when the registry opens:
 - `config.yaml` exists and is valid. Otherwise `E_NOT_INITIALIZED` or `E_INVALID`.
@@ -42,6 +44,7 @@ Checked when the registry opens:
 - `SOURCE.yaml` has the source schema, a store id, format version 1, a valid scope and a timestamp (`INVALID_SOURCE`).
 - Following `successor.id` from any record ends within 5 hops without revisiting a record (`SUCCESSOR_CYCLE`).
 - Every non-empty line of `ledger/*.jsonl` is a JSON event with a string `at` and `id`, a number `mv` and a known `outcome` (`LEDGER_DAMAGED`).
+- Everything in `ledger/` is a regular `.jsonl` file. Anything else (a directory, a symlink, another file type) is `LEDGER_DAMAGED`, naming it.
 
 - An index file, if present, parses. A stale index is normal and is rebuilt; a damaged one is a violation.
 
@@ -71,11 +74,36 @@ They're checked when a command reads them (a session file when that session is u
 - `commit` requires `--approved`. Without it: `E_NEEDS_USER`.
 - A revision commits only if the record is still at the version it was drafted from. Otherwise `E_VERSION_CONFLICT`.
 - A write never replaces another record's file. If the target file's `id` differs or the file doesn't parse, the write fails with `E_STORE_INVARIANT` and writes nothing.
-- A commit or checkpoint write holds the store's commit lock (`<state>/locks/<store id>.lock`) for the whole operation, and re-reads the store after taking it. A lock whose process is gone is removed. A lock held by a live process fails with `E_LOCKED` after 5 seconds.
+- Every store write holds that store's lock (see Locks), and re-reads the store after taking it.
+- A commit writes ahead. Before it writes a record, it records `pending: {id, at}` in the draft file: the id it allocates (or the target id) and the time. Every record it writes uses `at` for `created_at` (a create) and `updated_at`. Then it marks the draft committed and clears `pending`. A draft with `pending` never expires.
+- A retry of a draft with `pending` checks whether its write landed first, and marks the draft committed without writing again if it did. For a create, a record with `pending.id` and `created_at` equal to `pending.at`. For a revise, retire or merge, the target's `updated_at` equal to `pending.at`. Otherwise the commit runs as normal, with its version check.
 - Each draft is re-checked at commit: its entity is validated with the final id and timestamps, and firmness is checked unless `--firm-reason` was given.
-- A merge commits only while its target is still active, and a retire or merge only while its record is still active. Otherwise `E_INVALID`.
-- No commits from unattended sessions. A draft or checkpoint in a session recorded as unattended fails with `E_NEEDS_USER`.
-- A draft file is read only if its token equals its file name and its fields have the expected types. Otherwise `E_STATE_DAMAGED`.
+- A merge commits only while its target is still active and has no successor, and a retire or merge only while its record is still active. Otherwise `E_INVALID`.
+- A merge repoints its tombstones. At commit, every record whose successor is the merged principle X is moved to the target T (`successor.id`), with a history entry `successor moved to T by merging X`. X's own merge is written last, so a retry finds it only after the repoints. The draft's card lists those records (`Also points … at T, since they were merged into X`). Chains stay one hop.
+- Unattended sessions cannot approve. `commit`, `checkpoint commit` and `checkpoint correct` fail with `E_NEEDS_USER` when `CLAUDE_CODE_SESSION_ATTENDED=0`, or when the draft's session, or `--session`, is recorded as unattended. `session-start` records attendance on every source, including resume and clear. The SessionEnd `commit` policy is not an approval and still runs.
+- A draft file is read only if its token equals its file name and its fields have the expected types, including `pending`. Otherwise `E_STATE_DAMAGED`.
+
+### Locks
+Three lock files, each a regular file holding its owner's token:
+- the store: `<store root>/.principles.lock`, one per store;
+- the state: `<state dir>/.state.lock`, for the journal and the session files;
+- the config: `<home>/.config.lock`, for `settings set`.
+
+Which operation takes which lock:
+- every store write (commit, `checkpoint commit`, `checkpoint correct`, ledger appends from the Stop hook, the SessionEnd commit policy, and `doctor --fix`) takes the store lock of each store it writes. Commits of a merge, and every checkpoint operation, take all primary stores' locks;
+- journal and session reads-then-writes take the state lock;
+- `settings set` takes the config lock.
+
+Order: store locks in ascending store id, then the state lock. The config lock is never held with another.
+
+- **Token:** `<host>:<pid>:<nonce>:<time>`. A lock is taken by writing its token to a temporary file next to it and hard-linking that file to the lock path, so a lock never exists half-written. A filesystem without hard links is `E_STORE_INVARIANT`.
+- **Stale:** a lock is stale if its token doesn't parse, if its pid is gone on this host, or if it is more than 10 minutes old. Otherwise it is live.
+- **Breaking:** a stale lock is removed under `<lock>.break`, which only breakers take. The breaker re-reads the lock and removes it only if it still holds the stale token. Holders never take the break lock.
+- **Waiting:** a live lock is retried every 50 ms until the deadline. The deadline is 5 seconds, or 1 second in a hook. A timeout is `E_LOCKED`, naming the holder's pid and host when known, with the hint to delete the lock if no command is running.
+- **Not a file:** a lock path that is a symlink or any other non-regular file is `E_STORE_INVARIANT`, at once.
+- **Release:** removes the lock only if it still holds our token. Release never replaces the command's result or error.
+
+The lock files are ignored by git. `init` writes `<store>/.gitignore` with `.principles.lock*`. If a store has a `.gitignore` without that line, doctor reports `LOCK_NOT_IGNORED` (warning, fixable), and `doctor --fix` appends it. Temporary and break files older than 10 minutes are `LOCK_LEFTOVER` (warning, fixable), and `doctor --fix` removes them.
 
 ### Conflicts
 - Precedence comes only from recorded relations and meta-principles.
@@ -94,6 +122,11 @@ They're checked when a command reads them (a session file when that session is u
 - Hook stdin is valid hook JSON with a `session_id`.
 - **Hooks never block a session for an error.** A violation prints one `systemMessage` that names it and the fix. Not being set up is a normal state: one notice at startup, then silence.
 - **Whether a session is attended is decided by the adapter, from Claude Code's environment, not by the model.**
+
+## Accepted risks
+- A recycled pid on the same host can hold a dead lock for up to 10 minutes, until it is stale by age.
+- An index cache edited by hand is trusted while its fingerprint still matches.
+- A process that can write the state directory can edit draft files directly, including `pending` and `committed`. Write-ahead protects against crashes, not against tampering.
 
 ## A session, end to end
 

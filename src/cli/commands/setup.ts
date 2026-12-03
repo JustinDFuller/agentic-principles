@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { FilesBackend, SOURCE_FILE } from '../../store/backends/files.ts';
+import { FilesBackend, GITIGNORE_FILE, SOURCE_FILE } from '../../store/backends/files.ts';
 import { now } from '../../foundation/clock.ts';
 import { abbreviateHome, expandHome, loadConfig, openRegistry, resolvePaths, writeConfig, CONFIG_SCHEMA, type Config } from '../../store/config.ts';
 import { checkStoreInvariants } from '../../store/invariants.ts';
@@ -11,6 +11,7 @@ import { openDrafts } from '../../drafts/drafts.ts';
 import { flag, parseCmd, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { scanAll } from './doctor.ts';
+import { LOCK_IGNORE_PATTERN } from '../../store/lock.ts';
 import { staleRelations } from '../../conflicts/stale.ts';
 
 export const initSpec: CommandSpec = {
@@ -38,6 +39,7 @@ export function init(args: string[]): CommandResult {
   const existing = FilesBackend.exists(store);
   const backend = existing ? new FilesBackend({ root: store }) : FilesBackend.initialize(store, { level: 'user', key }, now());
   if (existing) warnings.push(`A store already exists at ${store}; it was reused, not overwritten`);
+  if (!existsSync(join(store, GITIGNORE_FILE))) writeFileSync(join(store, GITIGNORE_FILE), `${LOCK_IGNORE_PATTERN}\n`);
 
   let git = false;
   if (flag(values, 'git')) {

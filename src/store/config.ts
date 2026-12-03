@@ -1,6 +1,7 @@
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { writeFileAtomic } from '../foundation/atomic.ts';
 import { PrinciplesError } from '../foundation/errors.ts';
 import { Registry, type SourceConfig } from './registry.ts';
 import type { SourceRole } from './backends/backend.ts';
@@ -145,17 +146,7 @@ export function configToYaml(config: Config): YamlMap {
 }
 
 export function writeConfig(config: Config, paths: Paths = resolvePaths()): void {
-  mkdirSync(paths.home, { recursive: true });
-  const tmp = `${paths.configPath}.tmp-${process.pid}`;
-  const fd = openSync(tmp, 'w');
-  try {
-    writeSync(fd, stringifyYaml(configToYaml(config)));
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-  mkdirSync(dirname(paths.configPath), { recursive: true });
-  renameSync(tmp, paths.configPath);
+  writeFileAtomic(paths.configPath, stringifyYaml(configToYaml(config)));
 }
 
 export function sourceConfigs(config: Config): SourceConfig[] {

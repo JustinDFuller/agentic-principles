@@ -1,9 +1,12 @@
 import { readStdinBuffer } from '../../cli/common.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { MESSAGES } from '../../vocabulary/vocabulary.ts';
+import { setLockDeadline } from '../../store/lock.ts';
 import { decodeHookStdin, hookCtx, hookJson, parseHookInput } from './common.ts';
 
 type Handler = (ctx: ReturnType<typeof hookCtx>) => string | undefined;
+
+const HOOK_LOCK_DEADLINE_MS = 1000;
 
 const EVENTS: Record<string, () => Promise<Handler>> = {
   'session-start': async () => (await import('./session-start.ts')).sessionStart,
@@ -17,6 +20,7 @@ export const HOOK_EVENTS = Object.keys(EVENTS);
 
 export async function runHook(args: string[]): Promise<void> {
   const started = performance.now();
+  setLockDeadline(HOOK_LOCK_DEADLINE_MS);
   const event = args[0] ?? '';
   const debug = process.env.PRINCIPLES_DEBUG === '1';
   try {

@@ -26,6 +26,8 @@ Working files that aren't yours to manage live outside the store:
 
 Deleting either loses nothing you approved.
 
+Files and folders whose names start with `.` (temporary files, `.DS_Store`, lock files) are ignored by the store and by bookkeeping scans.
+
 ## The YAML subset
 
 Store files, `config.yaml` and everything piped into the CLI use a strict subset of YAML. That way they parse the same in this tool and in any YAML editor, with no third-party parser.

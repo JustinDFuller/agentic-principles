@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, renameSync, symlinkSync, writeFileSync, chmodSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, symlinkSync, utimesSync, writeFileSync, chmodSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { sessionTag } from '../../src/records/ids.ts';
@@ -331,6 +331,45 @@ describe('unattended sessions cannot approve (A11)', () => {
     const c = sb.run(['checkpoint', 'commit', '--session', tag, '--checkpoint', 'x', '--approved']);
     assert.equal(c.status, 5);
     assert.equal(c.env.errors[0]!.code, 'E_NEEDS_USER');
+  });
+});
+
+describe('dot-named files are ignored by scans (A4)', () => {
+  let sb: Sandbox;
+  beforeEach(() => {
+    sb = new Sandbox();
+    sb.init();
+  });
+  afterEach(() => sb.cleanup());
+
+  it('a .DS_Store in ledger/ and principles/ leaves list and doctor healthy', () => {
+    sb.commitPrinciple('Prefer small changes.');
+    writeFileSync(join(sb.store, 'ledger', '.DS_Store'), 'x');
+    writeFileSync(join(sb.store, 'principles', '.DS_Store'), 'x');
+    assert.equal(sb.run(['list']).env.ok, true);
+    const doctor = sb.run(['doctor']);
+    assert.equal(doctor.status, 0);
+    assert.equal(doctor.env.data.healthy, true);
+    assert.deepEqual(doctor.env.data.issues, []);
+  });
+
+  it('a leftover temp file older than 10 minutes in the drafts dir is a fixable TEMP_FILE; a fresh one is not reported', () => {
+    sb.run(['principle', 'draft'], 'statement: Prefer small changes.\nrationale: Because small changes are easy to review.\napplies_when:\n  summary: editing\n');
+    const old = join(sb.state, 'drafts', '.D-AAAAAAA.json.tmp-1-2');
+    const fresh = join(sb.state, 'drafts', '.D-BBBBBBB.json.tmp-3-4');
+    writeFileSync(old, 'x');
+    const eleven = (Date.now() - 11 * 60 * 1000) / 1000;
+    utimesSync(old, eleven, eleven);
+    writeFileSync(fresh, 'x');
+    const check = sb.run(['doctor']);
+    assert.equal(check.env.data.healthy, true);
+    const temps = check.env.data.issues.filter((i: { code: string }) => i.code === 'TEMP_FILE');
+    assert.deepEqual(temps.map((i: { locator: string }) => i.locator), ['.D-AAAAAAA.json.tmp-1-2']);
+    assert.equal(temps[0].fixable, true);
+    const fix = sb.run(['doctor', '--fix']);
+    assert.ok(fix.env.data.fixed.some((f: { code: string; locator: string }) => f.code === 'TEMP_FILE' && f.locator === '.D-AAAAAAA.json.tmp-1-2'));
+    assert.equal(existsSync(old), false);
+    assert.equal(existsSync(fresh), true);
   });
 });
 

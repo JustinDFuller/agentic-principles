@@ -1,6 +1,7 @@
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { effectiveSettings, validateSettingKey, withSetting } from '../../settings/settings.ts';
-import { writeConfig } from '../../store/config.ts';
+import { loadConfig, writeConfig } from '../../store/config.ts';
+import { withConfigLock } from '../../store/lock.ts';
 import { openStore, parseCmd, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 
@@ -24,15 +25,19 @@ export function settingsSet(args: string[]): CommandResult {
   const { values, positionals } = parseCmd(args, settingsSetSpec, { min: 2, max: 2 });
   const [key, value] = positionals as [string, string];
   validateSettingKey(key);
-  const { paths, config } = openStore();
+  const { paths } = openStore();
   const basis = str(values, 'basis');
-  const updated = withSetting(config, key, value, basis);
-  const previous = effectiveSettings(config)[key]!;
-  writeConfig(updated, paths);
-  const now = effectiveSettings(updated)[key];
-  if (now === undefined) throw new PrinciplesError('E_INTERNAL', 'setting was not applied');
+  const result = withConfigLock(paths, () => {
+    const config = loadConfig(paths);
+    const updated = withSetting(config, key, value, basis);
+    const previous = effectiveSettings(config)[key]!;
+    writeConfig(updated, paths);
+    const now = effectiveSettings(updated)[key];
+    if (now === undefined) throw new PrinciplesError('E_INTERNAL', 'setting was not applied');
+    return { key, setting: now, previous };
+  });
   return {
-    data: { key, setting: now, previous },
+    data: { ...result },
     next: ['Only run settings set after the user chose this value'],
   };
 }

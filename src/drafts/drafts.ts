@@ -1,6 +1,8 @@
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { writeFileAtomic } from '../foundation/atomic.ts';
 import { PrinciplesError, parseStateJson, stateDamaged } from '../foundation/errors.ts';
+import { ifPresent, listVisible } from '../foundation/scan.ts';
 import { DRAFT_MESSAGES } from '../vocabulary/vocabulary.ts';
 import { generateId, kindOfId, normalizeId, type RecordKind } from '../records/ids.ts';
 import { now } from '../foundation/clock.ts';
@@ -16,6 +18,11 @@ export interface DraftCommitted {
   message: string;
 }
 
+export interface DraftPending {
+  id: string;
+  at: string;
+}
+
 export interface Draft {
   token: string;
   op: DraftOp;
@@ -29,6 +36,7 @@ export interface Draft {
   session?: string;
   firm_reason?: string;
   committed?: DraftCommitted;
+  pending?: DraftPending;
 }
 
 export const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
@@ -50,6 +58,9 @@ function draftProblem(stem: string, raw: unknown): string | null {
   if (!isObject(raw.entity)) return DRAFT_MESSAGES.problems.entity;
   if (typeof raw.created_at !== 'string' || typeof raw.expires_at !== 'string') return DRAFT_MESSAGES.problems.times;
   if (raw.committed !== undefined && (!isObject(raw.committed) || typeof raw.committed.id !== 'string')) return DRAFT_MESSAGES.problems.committed;
+  if (raw.pending !== undefined && (!isObject(raw.pending) || typeof raw.pending.id !== 'string' || typeof raw.pending.at !== 'string')) {
+    return DRAFT_MESSAGES.problems.pending;
+  }
   return null;
 }
 
@@ -77,7 +88,7 @@ function normalizeToken(input: string): string {
 }
 
 export function isExpired(d: Draft, at: string = now()): boolean {
-  return d.committed === undefined && d.expires_at <= at;
+  return d.committed === undefined && d.pending === undefined && d.expires_at <= at;
 }
 
 function readRaw(paths: Paths, token: string): Draft | null {
@@ -87,17 +98,7 @@ function readRaw(paths: Paths, token: string): Draft | null {
 }
 
 function save(paths: Paths, d: Draft): void {
-  mkdirSync(paths.draftsDir, { recursive: true });
-  const p = pathOf(paths, d.token);
-  const tmp = `${p}.tmp-${process.pid}`;
-  const fd = openSync(tmp, 'w');
-  try {
-    writeSync(fd, `${JSON.stringify(d, null, 2)}\n`);
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-  renameSync(tmp, p);
+  writeFileAtomic(pathOf(paths, d.token), `${JSON.stringify(d, null, 2)}\n`);
 }
 
 export type NewDraft = Omit<Draft, 'token' | 'created_at' | 'expires_at'>;
@@ -125,8 +126,22 @@ export function loadDraft(paths: Paths, tokenInput: string): Draft {
   return d;
 }
 
+export function markPending(paths: Paths, d: Draft, pending: DraftPending): Draft {
+  const updated: Draft = { ...d, pending };
+  save(paths, updated);
+  return updated;
+}
+
+export function clearPending(paths: Paths, d: Draft): Draft {
+  const updated: Draft = { ...d };
+  delete updated.pending;
+  save(paths, updated);
+  return updated;
+}
+
 export function markCommitted(paths: Paths, d: Draft, committed: DraftCommitted): Draft {
   const updated: Draft = { ...d, committed };
+  delete updated.pending;
   save(paths, updated);
   return updated;
 }
@@ -140,14 +155,15 @@ export function discardDraft(paths: Paths, tokenInput: string): Draft {
 }
 
 export function listDrafts(paths: Paths): Draft[] {
-  if (!existsSync(paths.draftsDir)) return [];
-  return readdirSync(paths.draftsDir)
-    .sort()
-    .map((name) => {
-      const p = join(paths.draftsDir, name);
-      if (!/^D-[0-9A-Z]{7}\.json$/.test(name)) throw stateDamaged(p, 'drafts are named D-XXXXXXX.json, and this file is not one');
-      return draftFrom(p, name.slice(0, -'.json'.length), readFileSync(p, 'utf8'));
-    });
+  const out: Draft[] = [];
+  for (const name of listVisible(paths.draftsDir)) {
+    const p = join(paths.draftsDir, name);
+    if (!/^D-[0-9A-Z]{7}\.json$/.test(name)) throw stateDamaged(p, 'drafts are named D-XXXXXXX.json, and this file is not one');
+    const text = ifPresent(() => readFileSync(p, 'utf8'));
+    if (text === null) continue;
+    out.push(draftFrom(p, name.slice(0, -'.json'.length), text));
+  }
+  return out;
 }
 
 export function openDrafts(paths: Paths): Draft[] {

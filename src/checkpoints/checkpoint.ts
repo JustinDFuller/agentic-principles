@@ -7,6 +7,7 @@ import { LEDGER_LEVEL, isPending, journalPath, journalSessions, readJournal, upd
 import { maturityEvidence, thresholdsFrom, type Thresholds } from './maturity.ts';
 import type { Registry } from '../store/registry.ts';
 import { ensureSession, loadSession, markCheckpointShown } from '../sessions/sessions.ts';
+import { withStateLock, withStoreLocks } from '../store/lock.ts';
 import { getSetting } from '../settings/settings.ts';
 import { CHECKPOINT_MESSAGES, CHECKPOINT_OPTIONS, renderCheckpoint } from '../vocabulary/vocabulary.ts';
 import type { YamlMap, YamlValue } from '../foundation/yaml.ts';
@@ -270,12 +271,15 @@ export function endSession(ctx: Ctx, tag: string): SessionEndResult {
   if (policy === 'hold') out.held = updateStatuses(paths, tag, (e) => (e.status === 'unreviewed' ? 'held' : undefined));
   else if (policy === 'discard') out.discarded = updateStatuses(paths, tag, (e) => (e.status === 'unreviewed' ? 'discarded' : undefined));
   else {
-    const own = readJournal(paths, tag).filter((e) => e.status === 'unreviewed');
-    if (own.length > 0) {
-      const events = confirmEvents(own, registry.readLedger(), now());
-      if (events.length > 0) registry.appendLedger(LEDGER_LEVEL, events);
-      out.confirmed = updateStatuses(paths, tag, (e) => (e.status === 'unreviewed' ? 'confirmed' : undefined));
-    }
+    withStoreLocks([registry.levelRoot(LEDGER_LEVEL)], () =>
+      withStateLock(paths, () => {
+        const own = readJournal(paths, tag).filter((e) => e.status === 'unreviewed');
+        if (own.length === 0) return;
+        const events = confirmEvents(own, registry.readLedger(), now());
+        if (events.length > 0) registry.appendLedger(LEDGER_LEVEL, events);
+        out.confirmed = updateStatuses(paths, tag, (e) => (e.status === 'unreviewed' ? 'confirmed' : undefined));
+      }),
+    );
   }
   return out;
 }

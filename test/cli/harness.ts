@@ -1,9 +1,22 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { cleanup, tmpDir } from '../helpers.ts';
 
 export const LAUNCHER = resolve(import.meta.dirname, '..', '..', 'principles');
+
+export function lockContent(host: string, pid: number): string {
+  return `${host}:${pid}:0123456789abcdef:${new Date().toISOString()}`;
+}
+
+export function writeLock(path: string, content: string, ageMs = 0): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+  if (ageMs > 0) {
+    const when = (Date.now() - ageMs) / 1000;
+    utimesSync(path, when, when);
+  }
+}
 
 export interface Result {
   env: {
@@ -93,6 +106,18 @@ export class Sandbox {
       env: this.env(extraEnv),
     });
     return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+  }
+
+  get storeLock(): string {
+    return join(this.store, '.principles.lock');
+  }
+
+  get stateLock(): string {
+    return join(this.state, '.state.lock');
+  }
+
+  get configLock(): string {
+    return join(this.home, '.config.lock');
   }
 
   init(): Result {

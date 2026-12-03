@@ -241,6 +241,8 @@ export const MESSAGES = {
   notSetUp: "agentic-principles isn't set up — run /principles:onboard",
   retired: (id: string, reason: string) => `Retired ${id}: ${reason}`,
   merged: (id: string, into: string) => `Merged ${id} into ${into}`,
+  alsoPoints: (ids: string[], into: string, merged: string) => `Also points ${ids.join(', ')} at ${into}, since they were merged into ${merged}`,
+  successorMoved: (into: string, merged: string) => `successor moved to ${into} by merging ${merged}`,
   indexHeader: (count: number) => `Principles index (${count}):`,
   indexMore: (n: number) => `… ${n} more; run: principles search "<words>"`,
   staleRelation: (rule: string, principle: string) => `rule ${rule} was recorded before ${principle} changed meaning`,
@@ -449,8 +451,20 @@ export const STORE_MESSAGES = {
     mv: 'needs a number "mv"',
     outcome: 'needs an outcome of confirmed, corrected or unchallenged',
   },
-  locked: (pid: string) => `Another principles command is changing the store (pid ${pid})`,
+  ledgerNotRegular: (locator: string) => `${locator} is not a regular .jsonl file; ledger/ holds only YYYY-MM.jsonl files`,
+} as const;
+
+export const LOCK_MESSAGES = {
+  targets: { store: 'the store', state: 'the session state', config: 'the settings' },
+  held: (what: string, holder: { host: string; pid: number } | null): string =>
+    holder === null
+      ? `Another principles command is changing ${what} (holder unknown)`
+      : `Another principles command is changing ${what} (pid ${holder.pid} on ${holder.host})`,
   lockedHint: (path: string) => `Try again; if no principles command is running, delete ${path}`,
+  noHardLinks: (dir: string) => `${dir} does not support hard links, which the lock needs`,
+  noHardLinksHint: 'Put the store on a local filesystem',
+  notRegular: (path: string) => `${path} is not a regular file`,
+  notRegularHint: 'Remove it; no principles command is using it',
 } as const;
 
 export const DRAFT_MESSAGES = {
@@ -463,9 +477,14 @@ export const DRAFT_MESSAGES = {
     entity: 'entity must be an object',
     times: 'created_at and expires_at must be strings',
     committed: 'committed must be an object with a string id',
+    pending: 'pending must be an object with a string id and a string at',
   },
   notActive: (id: string) => `${id} is no longer active`,
   notActiveHint: 'Only active records can be changed; draft again from the current record',
+  hasSuccessor: (id: string) => `${id} was merged into another principle, so it cannot take a merge`,
+  hasSuccessorHint: 'Merge into the principle it points to instead',
+  versionChanged: (id: string, current: number, base: number) => `${id} is at version ${current}, not ${base}`,
+  versionChangedHint: (current: number) => `The record changed after this draft was built; rebuild the draft against version ${current}`,
 } as const;
 
 export const SESSION_MESSAGES = {
@@ -475,4 +494,8 @@ export const SESSION_MESSAGES = {
 
 export const DOCTOR_MESSAGES = {
   symlinked: (locator: string) => `${locator} is a symbolic link; the store is read and written through it`,
+  lockNotIgnored: '.gitignore does not ignore the lock files (.principles.lock*); a lock file could be committed',
+  lockLeftover: (name: string) => `${name} was left by an interrupted principles command`,
+  lockFixed: (name: string) => `removed ${name}`,
+  lockIgnoreAdded: (pattern: string) => `added ${pattern} to .gitignore`,
 } as const;

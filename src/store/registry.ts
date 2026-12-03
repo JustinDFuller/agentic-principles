@@ -5,6 +5,7 @@ import { PrinciplesError } from '../foundation/errors.ts';
 import { PREFIXES, RECORD_KINDS, didYouMean, generateId, normalizeId, recordKindOfId, type IdKind, type RecordKind } from '../records/ids.ts';
 import type { Scope, ScopeLevel } from '../records/schema.ts';
 import type { YamlMap } from '../foundation/yaml.ts';
+import type { StoreRoot } from './lock.ts';
 
 export interface SourceConfig {
   name: string;
@@ -119,6 +120,22 @@ export class Registry {
     return this.sources.filter((s) => s.config.role !== 'index');
   }
 
+  rootOf(source: RegistrySource): StoreRoot {
+    return { storeId: source.backend.describe().store_id, root: source.config.path };
+  }
+
+  levelRoot(level: ScopeLevel): StoreRoot {
+    return this.rootOf(this.primaryFor(level));
+  }
+
+  primaryRoots(): StoreRoot[] {
+    return this.sources.filter((s) => s.config.role === 'primary').map((s) => this.rootOf(s));
+  }
+
+  mergedInto(id: string): ResolvedRecord[] {
+    return this.list('principle').filter((r) => r.entity.status === 'merged' && asMap(r.entity.successor)?.id === id);
+  }
+
   primaryFor(level: ScopeLevel): RegistrySource {
     const found = this.sources.find((s) => s.config.role === 'primary' && s.config.scope.level === level);
     if (found === undefined) {
@@ -130,12 +147,12 @@ export class Registry {
     return found;
   }
 
-  allocateId(kind: IdKind, generate: (kind: IdKind) => string = generateId): string {
+  allocateId(kind: IdKind, generate: (kind: IdKind) => string = generateId, reserved: ReadonlySet<string> = new Set<string>()): string {
     const prefix = PREFIXES[kind];
     const kinds = RECORD_KINDS.filter((k) => PREFIXES[k] === prefix);
     for (let i = 0; i < MAX_ID_TRIES; i++) {
       const id = generate(kind);
-      const taken = this.readable().some((s) => kinds.some((k) => s.backend.get(k, id) !== null));
+      const taken = reserved.has(id) || this.readable().some((s) => kinds.some((k) => s.backend.get(k, id) !== null));
       if (!taken) return id;
     }
     throw new PrinciplesError('E_INTERNAL', `could not allocate a free ${kind} id after ${MAX_ID_TRIES} tries`);

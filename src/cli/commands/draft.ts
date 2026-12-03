@@ -1,11 +1,11 @@
 import { now } from '../../foundation/clock.ts';
-import { discardDraft, listDrafts, loadDraft, markCommitted, isExpired, recentlyCommitted, type Draft } from '../../drafts/drafts.ts';
+import { clearPending, discardDraft, listDrafts, loadDraft, markCommitted, markPending, isExpired, recentlyCommitted, type Draft, type DraftCommitted, type DraftPending } from '../../drafts/drafts.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
 import type { ScopeLevel } from '../../records/schema.ts';
 import type { Paths } from '../../store/config.ts';
 import type { Registry } from '../../store/registry.ts';
-import { withStoreLock } from '../../store/lock.ts';
-import { assertAttended, clearConflict, loadSession } from '../../sessions/sessions.ts';
+import { withStateLock, withStoreLocks, type StoreRoot } from '../../store/lock.ts';
+import { assertCanApprove, clearConflict, loadSession } from '../../sessions/sessions.ts';
 import { DRAFT_MESSAGES, MARKERS, MESSAGES } from '../../vocabulary/vocabulary.ts';
 import type { YamlMap, YamlValue } from '../../foundation/yaml.ts';
 import { asList, asMap, flag, openStore, parseCmd, str, summaryOf, type CommandSpec } from '../common.ts';
@@ -107,12 +107,98 @@ function requireActive(registry: Registry, id: string): void {
   }
 }
 
-function commitDraft(paths: Paths, registry: Registry, draft: Draft, quote: string | undefined): CommandResult {
-  if (draft.committed !== undefined) {
-    const c = draft.committed;
-    return { data: { id: c.id, version: c.version, kind: draft.kind, op: draft.op, message: c.message, already_committed: true }, next: ['Paste data.message to the user verbatim'] };
+function requireMergeTarget(registry: Registry, into: string): void {
+  requireActive(registry, into);
+  if (registry.get(into, { followMerges: false }).entity.successor !== undefined) {
+    throw new PrinciplesError('E_INVALID', DRAFT_MESSAGES.hasSuccessor(into), { field: 'into', hint: DRAFT_MESSAGES.hasSuccessorHint });
   }
-  assertAttended(paths, draft.session);
+}
+
+function levelOf(draft: Draft): ScopeLevel {
+  return asMap(draft.entity.scope)?.level as ScopeLevel;
+}
+
+function storeRootsFor(registry: Registry, draft: Draft): StoreRoot[] {
+  return draft.op === 'merge' ? registry.primaryRoots() : [registry.levelRoot(levelOf(draft))];
+}
+
+function committedResult(draft: Draft, c: DraftCommitted): CommandResult {
+  return {
+    data: { id: c.id, version: c.version, kind: draft.kind, op: draft.op, message: c.message, already_committed: true },
+    next: ['Paste data.message to the user verbatim'],
+  };
+}
+
+function messageFor(draft: Draft, id: string, entity: YamlMap): string {
+  if (draft.op === 'create') return MARKERS.recorded(id, createdText(draft.kind, entity));
+  const change = asMap(draft.change) ?? {};
+  if (draft.op === 'retire') return MESSAGES.retired(id, String(change.reason));
+  if (draft.op === 'merge') return MESSAGES.merged(id, String(change.into));
+  return MARKERS.updated(id, change.type === 'editorial' ? 'editorial' : 'semantic', String(change.summary));
+}
+
+function versionConflict(id: string, current: number, base: number): PrinciplesError {
+  return new PrinciplesError('E_VERSION_CONFLICT', DRAFT_MESSAGES.versionChanged(id, current, base), {
+    details: { current },
+    hint: DRAFT_MESSAGES.versionChangedHint(current),
+  });
+}
+
+function assertBaseVersion(registry: Registry, draft: Draft, id: string): void {
+  if (draft.base_version === undefined) return;
+  const current = registry.get(id, { followMerges: false }).version;
+  if (current !== draft.base_version) throw versionConflict(id, current, draft.base_version);
+}
+
+function writeAtBase(registry: Registry, draft: Draft, entity: YamlMap, id: string): ReturnType<Registry['write']> {
+  try {
+    return registry.write(draft.kind, entity, draft.base_version ?? null);
+  } catch (e) {
+    if (e instanceof PrinciplesError && e.code === 'E_VERSION_CONFLICT') throw versionConflict(id, Number(e.details.current ?? 0), draft.base_version ?? 0);
+    throw e;
+  }
+}
+
+function reservedIds(paths: Paths, token: string): Set<string> {
+  return new Set(listDrafts(paths).flatMap((d) => (d.token !== token && d.pending !== undefined ? [d.pending.id] : [])));
+}
+
+function landedVersion(registry: Registry, draft: Draft, pending: DraftPending): number | null {
+  if (draft.op === 'create') {
+    const rec = registry.find(pending.id, { followMerges: false });
+    return rec !== null && rec.entity.created_at === pending.at ? rec.version : null;
+  }
+  const rec = registry.find(String(draft.target_id), { followMerges: false });
+  return rec !== null && rec.entity.updated_at === pending.at ? rec.version : null;
+}
+
+function repointSuccessors(registry: Registry, merged: string, into: string, at: string): void {
+  for (const rec of registry.mergedInto(merged)) {
+    const version = rec.version + 1;
+    const next: YamlMap = {
+      ...structuredClone(rec.entity),
+      successor: { ...asMap(rec.entity.successor), id: into },
+      version,
+      updated_at: at,
+      history: [
+        ...asList(rec.entity.history),
+        { version, meaning_version: Number(rec.entity.meaning_version), at, change: 'status', summary: MESSAGES.successorMoved(into, merged) },
+      ] as YamlValue[],
+    };
+    registry.write('principle', next, rec.version);
+  }
+}
+
+function finishCommit(paths: Paths, draft: Draft, entity: YamlMap, committed: DraftCommitted): CommandResult {
+  markCommitted(paths, draft, committed);
+  if (draft.kind === 'case' && draft.session !== undefined) clearSettledConflicts(paths, draft.session, entity);
+  return {
+    data: { id: committed.id, version: committed.version, kind: draft.kind, op: draft.op, message: committed.message },
+    next: ['Paste data.message to the user verbatim'],
+  };
+}
+
+function commitDraft(paths: Paths, registry: Registry, draft: Draft, quote: string | undefined): CommandResult {
   if (quote !== undefined && draft.kind === 'case') {
     throw new PrinciplesError('E_USAGE', '--approval-quote applies to principles, terms and relations, not cases', {
       hint: 'Drop --approval-quote when committing a case draft',
@@ -121,51 +207,50 @@ function commitDraft(paths: Paths, registry: Registry, draft: Draft, quote: stri
 
   const entity: YamlMap = structuredClone(draft.entity);
   if (quote !== undefined && quote.trim() !== '') appendQuote(entity, quote.trim(), draft.session);
-  const at = now();
-  entity.updated_at = at;
 
-  let id: string;
+  if (draft.pending !== undefined) {
+    const version = landedVersion(registry, draft, draft.pending);
+    if (version !== null) {
+      const { id, at } = draft.pending;
+      return finishCommit(paths, draft, entity, { id, version, at, message: messageFor(draft, id, entity) });
+    }
+  }
+
+  const pending: DraftPending = draft.pending ?? {
+    id: draft.op === 'create' ? registry.allocateId(draft.kind, undefined, reservedIds(paths, draft.token)) : String(draft.target_id),
+    at: now(),
+  };
+  const { id, at } = pending;
+  entity.updated_at = at;
   if (draft.op === 'create') {
-    id = registry.allocateId(draft.kind);
     entity.id = id;
     entity.created_at = at;
   } else {
-    id = String(draft.target_id);
     requireActive(registry, id);
-    if (draft.op === 'merge') requireActive(registry, String(asMap(draft.change)?.into));
+    if (draft.op === 'merge') requireMergeTarget(registry, String(asMap(draft.change)?.into));
   }
 
   raiseInvalid(draft.kind, entity, `${draft.kind} ${id}`);
   if (firmWanted(draft)) raiseFirm(entity, draft.firm_reason);
 
-  let result;
-  let message: string;
-  if (draft.op === 'create') {
-    result = registry.write(draft.kind, entity, null);
-    message = MARKERS.recorded(id, createdText(draft.kind, entity));
-  } else {
-    try {
-      result = registry.write(draft.kind, entity, draft.base_version ?? null);
-    } catch (e) {
-      if (e instanceof PrinciplesError && e.code === 'E_VERSION_CONFLICT') {
-        throw new PrinciplesError('E_VERSION_CONFLICT', e.message, {
-          details: e.details,
-          hint: `The record changed after this draft was built; rebuild the draft against version ${String(e.details.current ?? 'current')}`,
-        });
+  if (draft.pending === undefined) markPending(paths, draft, pending);
+  const message = messageFor(draft, id, entity);
+  let landed: DraftCommitted;
+  try {
+    if (draft.op === 'create') {
+      landed = { id, version: registry.write(draft.kind, entity, null).version, at, message };
+    } else {
+      if (draft.op === 'merge') {
+        assertBaseVersion(registry, draft, id);
+        repointSuccessors(registry, id, String(asMap(draft.change)?.into), at);
       }
-      throw e;
+      landed = { id, version: writeAtBase(registry, draft, entity, id).version, at, message };
     }
-    const change = asMap(draft.change) ?? {};
-    if (draft.op === 'retire') message = MESSAGES.retired(id, String(change.reason));
-    else if (draft.op === 'merge') message = MESSAGES.merged(id, String(change.into));
-    else message = MARKERS.updated(id, change.type === 'editorial' ? 'editorial' : 'semantic', String(change.summary));
+  } catch (e) {
+    if (draft.pending === undefined) clearPending(paths, draft);
+    throw e;
   }
-  markCommitted(paths, draft, { id, version: result.version, at, message });
-  if (draft.kind === 'case' && draft.session !== undefined) clearSettledConflicts(paths, draft.session, entity);
-  return {
-    data: { id, version: result.version, kind: draft.kind, op: draft.op, message },
-    next: ['Paste data.message to the user verbatim'],
-  };
+  return finishCommit(paths, draft, entity, landed);
 }
 
 export function commit(args: string[]): CommandResult {
@@ -175,11 +260,18 @@ export function commit(args: string[]): CommandResult {
       hint: 'Show the card to the user first; commit only after they approve it (R4).',
     });
   }
+  const token = positionals[0]!;
   const { paths, registry } = openStore();
-  const level = asMap(loadDraft(paths, positionals[0]!).entity.scope)?.level as ScopeLevel;
-  const storeId = registry.primaryFor(level).backend.describe().store_id;
-  return withStoreLock(paths, storeId, () => {
-    registry.refresh();
-    return commitDraft(paths, registry, loadDraft(paths, positionals[0]!), str(values, 'approval-quote'));
-  });
+  const first = loadDraft(paths, token);
+  if (first.committed !== undefined) return committedResult(first, first.committed);
+  assertCanApprove(paths, first.session);
+  const quote = str(values, 'approval-quote');
+  return withStoreLocks(storeRootsFor(registry, first), () =>
+    withStateLock(paths, () => {
+      registry.refresh();
+      const draft = loadDraft(paths, token);
+      if (draft.committed !== undefined) return committedResult(draft, draft.committed);
+      return commitDraft(paths, registry, draft, quote);
+    }),
+  );
 }

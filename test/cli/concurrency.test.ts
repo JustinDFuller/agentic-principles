@@ -1,17 +1,11 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { hostname } from 'node:os';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { Sandbox } from './harness.ts';
+import { Sandbox, lockContent, writeLock } from './harness.ts';
 
 const BODY = (statement: string) =>
   `statement: ${statement}\nrationale: Because flags left in place become untested permanent branches.\napplies_when:\n  summary: removing old behavior\n`;
-
-function storeIdOf(sb: Sandbox): string {
-  const m = /^store_id: (\S+)$/m.exec(readFileSync(join(sb.store, 'SOURCE.yaml'), 'utf8'));
-  assert.ok(m);
-  return m[1]!;
-}
 
 describe('the commit lock (A2)', () => {
   let sb: Sandbox;
@@ -34,7 +28,7 @@ describe('the commit lock (A2)', () => {
     const winnerIndex = results.indexOf(winners[0]!);
     const winnerK = drafts[winnerIndex]!.k;
     assert.ok(readFileSync(sb.principleFile(id), 'utf8').includes(`take ${winnerK}.`));
-    assert.equal(existsSync(join(sb.state, 'locks', `${storeIdOf(sb)}.lock`)), false);
+    assert.equal(existsSync(sb.storeLock), false);
   });
 
   it('four concurrent commits of one create token: one record, every success names the same id', async () => {
@@ -49,25 +43,20 @@ describe('the commit lock (A2)', () => {
 
   it('a lock left by a process that is gone is removed and the commit goes ahead', () => {
     const token = sb.run(['principle', 'draft'], BODY('Prefer deleting dead code over hiding it.')).env.data.token as string;
-    const dir = join(sb.state, 'locks');
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, `${storeIdOf(sb)}.lock`), '999999');
+    writeLock(sb.storeLock, lockContent(hostname(), 999999));
     const c = sb.run(['commit', token, '--approved']);
     assert.equal(c.env.ok, true);
-    assert.equal(existsSync(join(dir, `${storeIdOf(sb)}.lock`)), false);
+    assert.equal(existsSync(sb.storeLock), false);
   });
 
   it('a lock held by a live process makes commit wait and then fail with E_LOCKED (exit 4)', () => {
     const token = sb.run(['principle', 'draft'], BODY('Prefer deleting dead code over hiding it.')).env.data.token as string;
-    const dir = join(sb.state, 'locks');
-    mkdirSync(dir, { recursive: true });
-    const lock = join(dir, `${storeIdOf(sb)}.lock`);
-    writeFileSync(lock, String(process.pid));
+    writeLock(sb.storeLock, lockContent(hostname(), process.pid));
     const c = sb.run(['commit', token, '--approved']);
     assert.equal(c.status, 4);
     assert.equal(c.env.errors[0]!.code, 'E_LOCKED');
-    assert.equal(c.env.errors[0]!.message, `Another principles command is changing the store (pid ${process.pid})`);
+    assert.equal(c.env.errors[0]!.message, `Another principles command is changing the store (pid ${process.pid} on ${hostname()})`);
     assert.equal(sb.filesIn('principles').length, 0);
-    assert.equal(existsSync(lock), true);
+    assert.equal(existsSync(sb.storeLock), true);
   });
 });

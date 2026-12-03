@@ -321,8 +321,11 @@ export function principleMerge(args: string[]): CommandResult {
     change: { type: 'status', into: intoId },
     ...(session !== undefined ? { session } : {}),
   });
+  const mergedId = String(current.entity.id);
+  const alsoPoints = registry.mergedInto(mergedId).map((r) => String(r.entity.id));
+  const card = [renderCard('principle', next, registry), ...(alsoPoints.length > 0 ? [MESSAGES.alsoPoints(alsoPoints, intoId, mergedId)] : [])].join('\n');
   return {
-    data: { token: draft.token, op: 'merge', kind: 'principle', card: renderCard('principle', next, registry), expires_at: draft.expires_at },
+    data: { token: draft.token, op: 'merge', kind: 'principle', card, also_points: alsoPoints, expires_at: draft.expires_at },
     next: commitNext(draft.token),
   };
 }

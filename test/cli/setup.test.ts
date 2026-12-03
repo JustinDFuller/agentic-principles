@@ -104,7 +104,7 @@ describe('setup and health', () => {
     const id = sb.commitPrinciple();
     const name = sb.filesIn('principles').find((f) => f.startsWith(id))!;
     renameSync(join(sb.store, 'principles', name), join(sb.store, 'principles', `${id}--wrong-name.md`));
-    writeFileSync(join(sb.store, 'principles', `${id}--x.md.tmp-123-456`), 'junk');
+    writeFileSync(join(sb.store, 'principles', `.${id}--x.md.tmp-123-456`), 'junk');
     const check = sb.run(['doctor']);
     assert.equal(check.env.data.healthy, true);
     const codes = check.env.data.issues.map((i: any) => i.code).sort();

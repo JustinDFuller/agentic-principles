@@ -7,6 +7,7 @@ import { getSetting } from '../settings/settings.ts';
 import type { Config, Paths } from '../store/config.ts';
 import type { Registry, ResolvedRecord } from '../store/registry.ts';
 import { ensureSession } from '../sessions/sessions.ts';
+import { withStateLock, withStoreLocks } from '../store/lock.ts';
 
 export type ReviewKind = 'needed' | 'auto' | 'deferred';
 export type EntryStatus = 'unreviewed' | 'confirmed' | 'corrected' | 'held' | 'discarded';
@@ -62,16 +63,18 @@ export function journalSessions(paths: Paths): string[] {
 }
 
 export function updateStatuses(paths: Paths, tag: string, change: (e: JournalEntry) => EntryStatus | undefined): number {
-  const entries = readJournal(paths, tag);
-  let n = 0;
-  const next = entries.map((e) => {
-    const status = change(e);
-    if (status === undefined || status === e.status) return e;
-    n++;
-    return { ...e, status };
+  return withStateLock(paths, () => {
+    const entries = readJournal(paths, tag);
+    let n = 0;
+    const next = entries.map((e) => {
+      const status = change(e);
+      if (status === undefined || status === e.status) return e;
+      n++;
+      return { ...e, status };
+    });
+    if (n > 0) writeJournal(paths, tag, next);
+    return n;
   });
-  if (n > 0) writeJournal(paths, tag, next);
-  return n;
 }
 
 export function isPending(e: JournalEntry): boolean {
@@ -117,44 +120,50 @@ export function recordApplied(
     });
   }
 
-  const session = ensureSession(paths, tag);
-  const existing = readJournal(paths, tag);
-  const seen = new Set(existing.map((e) => e.id));
-  const result: RecordResult = { recorded: [], already_recorded: [], auto_logged: 0 };
-  const added: JournalEntry[] = [];
-  const events: Array<{ at: string; session: string; id: string; mv: number; outcome: 'unchallenged' }> = [];
-  const at = now();
+  const logsToLedger = principles.some((rec) => reviewFor(config, String(rec.entity.maturity)) === 'auto');
+  const stores = logsToLedger ? [registry.levelRoot(LEDGER_LEVEL)] : [];
+  return withStoreLocks(stores, () =>
+    withStateLock(paths, () => {
+      const session = ensureSession(paths, tag);
+      const existing = readJournal(paths, tag);
+      const seen = new Set(existing.map((e) => e.id));
+      const result: RecordResult = { recorded: [], already_recorded: [], auto_logged: 0 };
+      const added: JournalEntry[] = [];
+      const events: Array<{ at: string; session: string; id: string; mv: number; outcome: 'unchallenged' }> = [];
+      const at = now();
 
-  for (const rec of principles) {
-    const id = String(rec.entity.id);
-    if (seen.has(id)) {
-      result.already_recorded.push(id);
-      continue;
-    }
-    seen.add(id);
-    const maturity = String(rec.entity.maturity);
-    const mv = Number(rec.entity.meaning_version);
-    const review = reviewFor(config, maturity);
-    const entry: JournalEntry = {
-      type: 'applied',
-      at,
-      session: tag,
-      turn: session.turn,
-      id,
-      mv,
-      maturity,
-      strength: String(rec.entity.strength),
-      ...(where !== undefined && where !== '' ? { where } : {}),
-      review,
-      status: review === 'auto' ? 'confirmed' : 'unreviewed',
-    };
-    added.push(entry);
-    result.recorded.push({ id, maturity, review });
-    if (review === 'auto') events.push({ at, session: tag, id, mv, outcome: 'unchallenged' });
-  }
+      for (const rec of principles) {
+        const id = String(rec.entity.id);
+        if (seen.has(id)) {
+          result.already_recorded.push(id);
+          continue;
+        }
+        seen.add(id);
+        const maturity = String(rec.entity.maturity);
+        const mv = Number(rec.entity.meaning_version);
+        const review = reviewFor(config, maturity);
+        const entry: JournalEntry = {
+          type: 'applied',
+          at,
+          session: tag,
+          turn: session.turn,
+          id,
+          mv,
+          maturity,
+          strength: String(rec.entity.strength),
+          ...(where !== undefined && where !== '' ? { where } : {}),
+          review,
+          status: review === 'auto' ? 'confirmed' : 'unreviewed',
+        };
+        added.push(entry);
+        result.recorded.push({ id, maturity, review });
+        if (review === 'auto') events.push({ at, session: tag, id, mv, outcome: 'unchallenged' });
+      }
 
-  if (events.length > 0) registry.appendLedger(LEDGER_LEVEL, events);
-  result.auto_logged = events.length;
-  if (added.length > 0) writeJournal(paths, tag, [...existing, ...added]);
-  return result;
+      if (events.length > 0) registry.appendLedger(LEDGER_LEVEL, events);
+      result.auto_logged = events.length;
+      if (added.length > 0) writeJournal(paths, tag, [...existing, ...added]);
+      return result;
+    }),
+  );
 }

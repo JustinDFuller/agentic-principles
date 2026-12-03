@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { writeFileAtomic } from '../foundation/atomic.ts';
 import { now } from '../foundation/clock.ts';
 import type { Paths } from '../store/config.ts';
+import { withStateLock } from '../store/lock.ts';
 import { PrinciplesError, parseStateJson } from '../foundation/errors.ts';
 import { SESSION_MESSAGES } from '../vocabulary/vocabulary.ts';
 
@@ -48,11 +49,13 @@ function fresh(tag: string): Session {
   return { session: tag, started_at: at, turn_started_at: at, turn: 0, injected: [] };
 }
 
-export function startSession(paths: Paths, tag: string, source: SessionSource, attended?: boolean): Session {
-  const existing = loadSession(paths, tag);
-  if (existing === null) return save(paths, { ...fresh(tag), ...(attended !== undefined ? { attended } : {}) });
-  if (source === 'compact') return save(paths, { ...existing, injected: [], ...(attended !== undefined ? { attended } : {}) });
-  return existing;
+export function startSession(paths: Paths, tag: string, source: SessionSource, attended: boolean): Session {
+  return withStateLock(paths, () => {
+    const existing = loadSession(paths, tag);
+    if (existing === null) return save(paths, { ...fresh(tag), attended });
+    const kept = source === 'compact' ? { ...existing, injected: [] } : existing;
+    return save(paths, { ...kept, attended });
+  });
 }
 
 export function attendedFromEnv(env: NodeJS.ProcessEnv): boolean {
@@ -61,55 +64,68 @@ export function attendedFromEnv(env: NodeJS.ProcessEnv): boolean {
   return env.CLAUDE_CODE_ENTRYPOINT !== 'sdk-cli';
 }
 
-export function assertAttended(paths: Paths, tag: string | undefined): void {
-  if (tag === undefined) return;
-  const s = loadSession(paths, tag);
-  if (s !== null && s.attended === false) {
+export function assertCanApprove(paths: Paths, tag: string | undefined, env: NodeJS.ProcessEnv = process.env): void {
+  const s = tag === undefined ? null : loadSession(paths, tag);
+  if (env.CLAUDE_CODE_SESSION_ATTENDED === '0' || s?.attended === false) {
     throw new PrinciplesError('E_NEEDS_USER', SESSION_MESSAGES.unattended, { hint: SESSION_MESSAGES.unattendedHint });
   }
 }
 
 export function ensureSession(paths: Paths, tag: string): Session {
-  return loadSession(paths, tag) ?? save(paths, fresh(tag));
+  return withStateLock(paths, () => loadSession(paths, tag) ?? save(paths, fresh(tag)));
 }
 
 export function beginTurn(paths: Paths, tag: string): Session {
-  const s = ensureSession(paths, tag);
-  return save(paths, { ...s, turn: s.turn + 1, turn_started_at: now() });
+  return withStateLock(paths, () => {
+    const s = ensureSession(paths, tag);
+    return save(paths, { ...s, turn: s.turn + 1, turn_started_at: now() });
+  });
 }
 
 export function markInjected(paths: Paths, tag: string, ids: string[]): Session {
-  const s = ensureSession(paths, tag);
-  const injected = [...s.injected];
-  for (const id of ids) if (!injected.includes(id)) injected.push(id);
-  return save(paths, { ...s, injected });
+  return withStateLock(paths, () => {
+    const s = ensureSession(paths, tag);
+    const injected = [...s.injected];
+    for (const id of ids) if (!injected.includes(id)) injected.push(id);
+    return save(paths, { ...s, injected });
+  });
 }
 
 export function markCheckpointShown(paths: Paths, tag: string): Session {
-  const s = ensureSession(paths, tag);
-  return save(paths, { ...s, last_checkpoint_shown_at: now() });
+  return withStateLock(paths, () => {
+    const s = ensureSession(paths, tag);
+    return save(paths, { ...s, last_checkpoint_shown_at: now() });
+  });
 }
 
 export function markCheckpointAction(paths: Paths, tag: string): Session {
-  const s = ensureSession(paths, tag);
-  return save(paths, { ...s, last_checkpoint_action_at: now() });
+  return withStateLock(paths, () => {
+    const s = ensureSession(paths, tag);
+    return save(paths, { ...s, last_checkpoint_action_at: now() });
+  });
 }
 
 const samePair = (c: Pick<ConflictEntry, 'a' | 'b'>, a: string, b: string): boolean => (c.a === a && c.b === b) || (c.a === b && c.b === a);
 
 export function markPairLines(paths: Paths, tag: string, lines: Record<string, string>): Session {
-  const s = ensureSession(paths, tag);
-  return save(paths, { ...s, pairs: { ...(s.pairs ?? {}), ...lines } });
+  return withStateLock(paths, () => {
+    const s = ensureSession(paths, tag);
+    return save(paths, { ...s, pairs: { ...(s.pairs ?? {}), ...lines } });
+  });
 }
 
 export function recordConflict(paths: Paths, tag: string, a: string, b: string): Session {
-  const s = ensureSession(paths, tag);
-  const rest = (s.conflicts ?? []).filter((c) => !samePair(c, a, b));
-  return save(paths, { ...s, conflicts: [...rest, { a, b, turn: s.turn, at: now() }] });
+  return withStateLock(paths, () => {
+    const s = ensureSession(paths, tag);
+    const rest = (s.conflicts ?? []).filter((c) => !samePair(c, a, b));
+    return save(paths, { ...s, conflicts: [...rest, { a, b, turn: s.turn, at: now() }] });
+  });
 }
 
 export function clearConflict(paths: Paths, tag: string, a: string, b: string): void {
-  const s = loadSession(paths, tag);
-  if (s === null || s.conflicts === undefined || !s.conflicts.some((c) => samePair(c, a, b))) return;
-  save(paths, { ...s, conflicts: s.conflicts.filter((c) => !samePair(c, a, b)) });
+  withStateLock(paths, () => {
+    const s = loadSession(paths, tag);
+    if (s === null || s.conflicts === undefined || !s.conflicts.some((c) => samePair(c, a, b))) return;
+    save(paths, { ...s, conflicts: s.conflicts.filter((c) => !samePair(c, a, b)) });
+  });
 }

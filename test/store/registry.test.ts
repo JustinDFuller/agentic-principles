@@ -321,3 +321,9 @@ test('ledger: appends to the primary and reads merged and sorted', () => {
   assert.deepEqual(registry.readLedger('2026-11-02T00:00:00Z').map((e) => e.id), ['P-0000002', 'P-0000001']);
   expectCode(() => registry.appendLedger('org', []), 'E_NO_WRITABLE_SOURCE');
 });
+
+test('allocateId avoids ids reserved by pending drafts', () => {
+  const { registry } = build([{ name: 'user' }]);
+  const queue = ['P-0000001', 'P-0000002'];
+  assert.equal(registry.allocateId('principle', () => queue.shift()!, new Set(['P-0000001'])), 'P-0000002');
+});

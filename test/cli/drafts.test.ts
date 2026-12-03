@@ -175,4 +175,13 @@ describe('draft and commit', () => {
     assert.equal(broken.status, 2);
     assert.equal(broken.env.errors[0]!.code, 'E_STATE_DAMAGED');
   });
+
+  it('a dot-named file and another process\'s temp file in the drafts dir are skipped by draft list', () => {
+    const d = sb.run(['principle', 'draft'], BODY('Prefer deleting dead code over hiding it.'));
+    writeFileSync(join(sb.state, 'drafts', '.junk'), 'junk');
+    writeFileSync(join(sb.state, 'drafts', '.D-CCCCCCC.json.tmp-5-6'), 'partial');
+    const list = sb.run(['draft', 'list']);
+    assert.equal(list.status, 0);
+    assert.deepEqual(list.env.data.drafts.map((x: { token: string }) => x.token), [d.env.data.token]);
+  });
 });

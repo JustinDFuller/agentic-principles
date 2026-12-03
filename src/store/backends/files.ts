@@ -1,20 +1,18 @@
 import { createHash, randomInt } from 'node:crypto';
 import {
-  closeSync,
   existsSync,
-  fsyncSync,
+  lstatSync,
   mkdirSync,
-  openSync,
   readdirSync,
   readFileSync,
-  renameSync,
   statSync,
   unlinkSync,
-  writeSync,
   appendFileSync,
 } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
+import { writeFileAtomic } from '../../foundation/atomic.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
+import { ifPresent, isHidden, listVisible } from '../../foundation/scan.ts';
 import { recordKindOfId, type RecordKind } from '../../records/ids.ts';
 import { SCOPE_LEVELS, canonicalize, isStoreId, isTimestamp, validate, type AnyRecord, type Scope } from '../../records/schema.ts';
 import { STORE_MESSAGES } from '../../vocabulary/vocabulary.ts';
@@ -38,6 +36,7 @@ import {
 
 export const FORMAT_VERSION = 1;
 export const SOURCE_FILE = 'SOURCE.yaml';
+export const GITIGNORE_FILE = '.gitignore';
 export const DIRS: Record<RecordKind, string> = {
   principle: 'principles',
   term: 'terms',
@@ -78,19 +77,6 @@ function sha256(text: string): string {
   return createHash('sha256').update(text).digest('hex');
 }
 
-function writeAtomic(path: string, content: string): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.tmp-${process.pid}-${randomInt(1e9)}`;
-  const fd = openSync(tmp, 'w');
-  try {
-    writeSync(fd, content);
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-  renameSync(tmp, path);
-}
-
 const LEDGER_OUTCOMES = ['confirmed', 'corrected', 'unchallenged'];
 
 function ledgerLineProblem(line: string): string | null {
@@ -114,7 +100,7 @@ function walk(dir: string): string[] {
   if (!existsSync(dir)) return [];
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name.startsWith('.')) continue;
+    if (isHidden(entry.name)) continue;
     const p = join(dir, entry.name);
     if (entry.isDirectory()) out.push(...walk(p));
     else if (entry.isFile() && entry.name.endsWith('.md')) out.push(p);
@@ -157,7 +143,7 @@ export class FilesBackend implements Backend {
       scope: { level: scope.level, key: scope.key },
       created_at: createdAt,
     };
-    writeAtomic(join(root, SOURCE_FILE), stringifyYaml(source));
+    writeFileAtomic(join(root, SOURCE_FILE), stringifyYaml(source));
     return new FilesBackend({ root });
   }
 
@@ -195,7 +181,9 @@ export class FilesBackend implements Backend {
   private scanEntries(kind: RecordKind): ScanEntry[] {
     let entries = this.scans.get(kind);
     if (entries === undefined) {
-      entries = walk(join(this.root, DIRS[kind])).map((path) => this.readFile(kind, path));
+      entries = walk(join(this.root, DIRS[kind]))
+        .map((path) => this.readFile(kind, path))
+        .filter((e): e is ScanEntry => e !== null);
       this.scans.set(kind, entries);
     }
     return entries;
@@ -205,14 +193,15 @@ export class FilesBackend implements Backend {
     return this.scanEntries(kind).map((e) => e.file);
   }
 
-  private readFile(kind: RecordKind, path: string): ScanEntry {
+  private readFile(kind: RecordKind, path: string): ScanEntry | null {
     const locator = relative(this.root, path);
-    let text: string;
+    let text: string | null;
     try {
-      text = readFileSync(path, 'utf8');
+      text = ifPresent(() => readFileSync(path, 'utf8'));
     } catch (e) {
       return { path, file: { kind, locator, problems: [{ code: 'UNREADABLE', message: messageOf(e) }], record: null } };
     }
+    if (text === null) return null;
     const hash = sha256(text);
     let doc;
     try {
@@ -308,7 +297,7 @@ export class FilesBackend implements Backend {
       });
     }
     const oldPath = this.scanEntries(input.kind).find((e) => e.file.record?.id === id)?.path;
-    writeAtomic(path, text);
+    writeFileAtomic(path, text);
     if (oldPath !== undefined && oldPath !== path && existsSync(oldPath)) unlinkSync(oldPath);
     this.scans.clear();
     return { version, hash: sha256(text), locator: relative(this.root, path) };
@@ -349,17 +338,23 @@ export class FilesBackend implements Backend {
 
   private ledgerIssues(): IntegrityIssue[] {
     const dir = join(this.root, 'ledger');
-    if (!existsSync(dir)) return [];
     const out: IntegrityIssue[] = [];
-    for (const name of readdirSync(dir).filter((n) => n.endsWith('.jsonl')).sort()) {
+    for (const name of listVisible(dir)) {
       const locator = join('ledger', name);
-      readFileSync(join(dir, name), 'utf8')
-        .split('\n')
-        .forEach((line, i) => {
-          if (line.trim() === '') return;
-          const problem = ledgerLineProblem(line);
-          if (problem !== null) out.push({ code: 'LEDGER_DAMAGED', locator, message: STORE_MESSAGES.ledgerLine(locator, i + 1, problem) });
-        });
+      const path = join(dir, name);
+      const st = ifPresent(() => lstatSync(path));
+      if (st === null) continue;
+      if (!name.endsWith('.jsonl') || !st.isFile()) {
+        out.push({ code: 'LEDGER_DAMAGED', locator, message: STORE_MESSAGES.ledgerNotRegular(locator) });
+        continue;
+      }
+      const text = ifPresent(() => readFileSync(path, 'utf8'));
+      if (text === null) continue;
+      text.split('\n').forEach((line, i) => {
+        if (line.trim() === '') return;
+        const problem = ledgerLineProblem(line);
+        if (problem !== null) out.push({ code: 'LEDGER_DAMAGED', locator, message: STORE_MESSAGES.ledgerLine(locator, i + 1, problem) });
+      });
     }
     return out;
   }
@@ -382,10 +377,11 @@ export class FilesBackend implements Backend {
 
   readStream(stream: 'ledger', since?: string): LedgerEvent[] {
     const dir = join(this.root, stream);
-    if (!existsSync(dir)) return [];
     const out: LedgerEvent[] = [];
-    for (const name of readdirSync(dir).filter((n) => n.endsWith('.jsonl')).sort()) {
-      for (const line of readFileSync(join(dir, name), 'utf8').split('\n')) {
+    for (const name of listVisible(dir).filter((n) => n.endsWith('.jsonl'))) {
+      const text = ifPresent(() => readFileSync(join(dir, name), 'utf8'));
+      if (text === null) continue;
+      for (const line of text.split('\n')) {
         if (line.trim() === '') continue;
         const e = JSON.parse(line) as LedgerEvent;
         if (since === undefined || e.at >= since) out.push(e);
@@ -397,13 +393,14 @@ export class FilesBackend implements Backend {
   fingerprint(): string {
     const entries: string[] = [];
     const addEntry = (p: string): void => {
-      const st = statSync(p);
+      const st = ifPresent(() => statSync(p));
+      if (st === null) return;
       entries.push(`${relative(this.root, p)}\t${st.size}\t${st.mtimeMs}`);
     };
     const visit = (dir: string): void => {
       if (!existsSync(dir)) return;
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        if (entry.name.startsWith('.')) continue;
+        if (isHidden(entry.name)) continue;
         const p = join(dir, entry.name);
         if (entry.isDirectory()) visit(p);
         else if (entry.isFile()) addEntry(p);
