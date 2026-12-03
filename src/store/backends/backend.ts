@@ -39,10 +39,16 @@ export interface StoredRecord {
 }
 
 export interface ScanProblem {
-  code: 'UNPARSEABLE' | 'INVALID' | 'MISSING_ID';
+  code: 'UNPARSEABLE' | 'INVALID' | 'MISSING_ID' | 'UNREADABLE';
   message: string;
   field?: string;
   line?: number;
+}
+
+export interface IntegrityIssue {
+  code: 'INVALID_SOURCE' | 'LEDGER_DAMAGED';
+  locator: string;
+  message: string;
 }
 
 export interface ScannedFile {
@@ -89,6 +95,8 @@ export interface Backend {
   append(stream: 'ledger', events: LedgerEvent[]): void;
   readStream(stream: 'ledger', since?: string): LedgerEvent[];
   fingerprint(): string;
+  refresh(): void;
+  integrityIssues(): IntegrityIssue[];
   purge?(kind: RecordKind, id: string): void;
 }
 

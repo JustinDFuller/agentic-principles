@@ -15,6 +15,7 @@ export type ErrorCode =
   | 'E_INTERNAL'
   | 'E_STORE_INVARIANT'
   | 'E_STATE_DAMAGED'
+  | 'E_LOCKED'
   | 'E_INDEX';
 
 export interface ErrorDetail {

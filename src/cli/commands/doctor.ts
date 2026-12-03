@@ -1,10 +1,10 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { DIRS, FilesBackend, SOURCE_FILE } from '../../store/backends/files.ts';
 import { loadConfig, openRegistry, resolvePaths, sourceConfigs, type Config } from '../../store/config.ts';
 import { checkStoreInvariants, type ViolationCode } from '../../store/invariants.ts';
 import { staleRelations } from '../../conflicts/stale.ts';
-import { MESSAGES } from '../../vocabulary/vocabulary.ts';
+import { DOCTOR_MESSAGES, MESSAGES } from '../../vocabulary/vocabulary.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { recordKindOfId, type RecordKind } from '../../records/ids.ts';
 import { unknownTopLevelKeys, validate } from '../../records/schema.ts';
@@ -33,12 +33,33 @@ const TMP_RE = /\.tmp-\d+(?:-\d+)?$/;
 const SCAN_CODES: Record<ViolationCode, string[]> = {
   MISSING_SOURCE: ['MISSING_SOURCE', 'E_YAML'],
   UNPARSEABLE: ['E_YAML'],
+  UNREADABLE: ['UNREADABLE'],
   INVALID: ['E_INVALID'],
   MISSING_ID: [],
   COLLISION: [],
   DANGLING_REFERENCE: [],
   INDEX_DAMAGED: [],
+  INVALID_SOURCE: [],
+  SUCCESSOR_CYCLE: [],
+  LEDGER_DAMAGED: [],
 };
+
+function isSymlink(p: string): boolean {
+  try {
+    return lstatSync(p).isSymbolicLink();
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw e;
+  }
+}
+
+function symlinkIssue(source: string, locator: string): Issue {
+  return { severity: 'warning', code: 'SYMLINKED_DIRECTORY', source, locator, message: DOCTOR_MESSAGES.symlinked(locator), fixable: false };
+}
+
+function unreadableIssue(source: string, locator: string, e: unknown): Issue {
+  return { severity: 'error', code: 'UNREADABLE', source, locator, message: e instanceof Error ? e.message : String(e), fixable: false };
+}
 const KIND_OF_DIR = new Map<string, RecordKind>(Object.entries(DIRS).map(([k, d]) => [d, k as RecordKind]));
 
 function walkAll(dir: string): string[] {
@@ -62,6 +83,9 @@ export function scanSource(name: string, root: string, fix: boolean): { issues: 
     issues.push({ severity: 'error', code: 'MISSING_STORE', source: name, locator: root, message: `store directory ${root} does not exist`, fixable: false });
     return { issues, fixed };
   }
+  if (isSymlink(root)) issues.push(symlinkIssue(name, root));
+  for (const d of Object.values(DIRS)) if (isSymlink(join(root, d))) issues.push(symlinkIssue(name, d));
+
   const sourceFile = join(root, SOURCE_FILE);
   if (!existsSync(sourceFile)) {
     issues.push({ severity: 'error', code: 'MISSING_SOURCE', source: name, locator: SOURCE_FILE, message: `${SOURCE_FILE} is missing; the store cannot be identified`, fixable: false });
@@ -69,9 +93,12 @@ export function scanSource(name: string, root: string, fix: boolean): { issues: 
     try {
       parseYaml(readFileSync(sourceFile, 'utf8'));
     } catch (e) {
-      if (!(e instanceof PrinciplesError)) throw e;
-      const line = typeof e.details.line === 'number' ? (e.details.line as number) : undefined;
-      issues.push({ severity: 'error', code: e.code, source: name, locator: SOURCE_FILE, message: e.message, fixable: false, ...(line === undefined ? {} : { line }) });
+      if (!(e instanceof PrinciplesError)) {
+        issues.push(unreadableIssue(name, SOURCE_FILE, e));
+      } else {
+        const line = typeof e.details.line === 'number' ? (e.details.line as number) : undefined;
+        issues.push({ severity: 'error', code: e.code, source: name, locator: SOURCE_FILE, message: e.message, fixable: false, ...(line === undefined ? {} : { line }) });
+      }
     }
   }
 
@@ -92,7 +119,10 @@ export function scanSource(name: string, root: string, fix: boolean): { issues: 
     try {
       data = parseFrontMatter(readFileSync(file, 'utf8')).data;
     } catch (e) {
-      if (!(e instanceof PrinciplesError)) throw e;
+      if (!(e instanceof PrinciplesError)) {
+        issues.push(unreadableIssue(name, locator, e));
+        continue;
+      }
       const line = typeof e.details.line === 'number' ? (e.details.line as number) : undefined;
       issues.push({ severity: 'error', code: e.code, source: name, locator, message: e.message, fixable: false, ...(line === undefined ? {} : { line }) });
       continue;

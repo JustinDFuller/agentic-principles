@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { writeFileAtomic } from '../foundation/atomic.ts';
 import { now } from '../foundation/clock.ts';
 import type { Paths } from '../store/config.ts';
-import { parseStateJson } from '../foundation/errors.ts';
+import { PrinciplesError, parseStateJson } from '../foundation/errors.ts';
+import { SESSION_MESSAGES } from '../vocabulary/vocabulary.ts';
 
 export type SessionSource = 'startup' | 'resume' | 'clear' | 'compact';
 
@@ -58,6 +59,14 @@ export function attendedFromEnv(env: NodeJS.ProcessEnv): boolean {
   if (env.CLAUDE_CODE_SESSION_ATTENDED === '0') return false;
   if (env.CLAUDE_CODE_SESSION_ATTENDED === '1') return true;
   return env.CLAUDE_CODE_ENTRYPOINT !== 'sdk-cli';
+}
+
+export function assertAttended(paths: Paths, tag: string | undefined): void {
+  if (tag === undefined) return;
+  const s = loadSession(paths, tag);
+  if (s !== null && s.attended === false) {
+    throw new PrinciplesError('E_NEEDS_USER', SESSION_MESSAGES.unattended, { hint: SESSION_MESSAGES.unattendedHint });
+  }
 }
 
 export function ensureSession(paths: Paths, tag: string): Session {

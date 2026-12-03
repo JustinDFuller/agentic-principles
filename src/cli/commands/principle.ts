@@ -14,12 +14,12 @@ import { PLACEHOLDER, buildQuotes, checkTerms, commitNext, renderCard, stable, t
 const FIRM_HINT = 'New principles start at should/prefer with hedged wording (R8, P-E). Reword, or pass --firm-reason "<why the user wants it firm now>"';
 const SEMANTIC_FIELDS = ['statement', 'strength', 'applies_when', 'exceptions', 'kind', 'resolver'];
 
-function raiseInvalid(kind: 'principle' | 'term' | 'relation' | 'case', entity: YamlMap, what: string): void {
+export function raiseInvalid(kind: 'principle' | 'term' | 'relation' | 'case', entity: YamlMap, what: string): void {
   const issues = validate(kind, entity);
   if (issues.length > 0) throw new PrinciplesError('E_INVALID', `${what} is invalid`, { issues });
 }
 
-function raiseFirm(entity: YamlMap, firmReason: string | undefined): void {
+export function raiseFirm(entity: YamlMap, firmReason: string | undefined): void {
   if (firmReason !== undefined) return;
   const issues = firmnessIssues(entity);
   if (issues.length === 0) return;
@@ -38,7 +38,8 @@ export const principleDraftSpec: CommandSpec = {
 export function principleDraft(args: string[]): CommandResult {
   const { values } = parseCmd(args, principleDraftSpec);
   const session = sessionFlag(str(values, 'session'));
-  const firmReason = str(values, 'firm-reason');
+  const firmRaw = str(values, 'firm-reason');
+  const firmReason = firmRaw === undefined ? undefined : requireText(firmRaw, '--firm-reason');
   const input = parseInput(readStdin(), 'principle draft', 'principle');
   onlyKeys(input, ['statement', 'rationale', 'applies_when', 'kind', 'strength', 'exceptions', 'examples', 'terms', 'resolver', 'quotes', 'evidence', 'origin', 'scope_level']);
   const { paths, config, registry } = openStore();
@@ -142,7 +143,8 @@ export function principleRevise(args: string[]): CommandResult {
   const { values, positionals } = parseCmd(args, principleReviseSpec, { min: 1, max: 1 });
   const expected = requireVersion(str(values, 'expected-version'));
   const session = sessionFlag(str(values, 'session'));
-  const firmReason = str(values, 'firm-reason');
+  const firmRaw = str(values, 'firm-reason');
+  const firmReason = firmRaw === undefined ? undefined : requireText(firmRaw, '--firm-reason');
   const patch = parseInput(readStdin(), `principle revise ${positionals[0]} --expected-version ${expected}`, 'principle');
   onlyKeys(patch, ['statement', 'rationale', 'strength', 'applies_when', 'exceptions', 'examples', 'terms', 'resolver', 'quotes'], 'the patch');
   const { paths, registry } = openStore();

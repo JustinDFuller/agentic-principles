@@ -23,6 +23,7 @@ const EXIT_CODES: Partial<Record<ErrorCode, number>> = {
   E_NOT_FOUND: 3,
   E_NOT_INITIALIZED: 3,
   E_VERSION_CONFLICT: 4,
+  E_LOCKED: 4,
   E_ID_EXISTS: 4,
   E_ALREADY_EXISTS: 4,
   E_NEEDS_USER: 5,

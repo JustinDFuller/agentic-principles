@@ -9,6 +9,7 @@ import {
   recordsOf,
   type Backend,
   type Capabilities,
+  type IntegrityIssue,
   type LedgerEvent,
   type ListFilter,
   type PutInput,
@@ -166,6 +167,14 @@ export class JsonIndexBackend implements Backend {
 
   fingerprint(): string {
     return this.indexedFingerprint() ?? '';
+  }
+
+  refresh(): void {
+    this.loaded = undefined;
+  }
+
+  integrityIssues(): IntegrityIssue[] {
+    return [];
   }
 
   indexedFingerprint(): string | null {

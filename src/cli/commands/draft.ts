@@ -1,13 +1,17 @@
 import { now } from '../../foundation/clock.ts';
 import { discardDraft, listDrafts, loadDraft, markCommitted, isExpired, recentlyCommitted, type Draft } from '../../drafts/drafts.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
+import type { ScopeLevel } from '../../records/schema.ts';
 import type { Paths } from '../../store/config.ts';
-import { clearConflict, loadSession } from '../../sessions/sessions.ts';
-import { MARKERS, MESSAGES } from '../../vocabulary/vocabulary.ts';
+import type { Registry } from '../../store/registry.ts';
+import { withStoreLock } from '../../store/lock.ts';
+import { assertAttended, clearConflict, loadSession } from '../../sessions/sessions.ts';
+import { DRAFT_MESSAGES, MARKERS, MESSAGES } from '../../vocabulary/vocabulary.ts';
 import type { YamlMap, YamlValue } from '../../foundation/yaml.ts';
 import { asList, asMap, flag, openStore, parseCmd, str, summaryOf, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { renderCard } from '../records.ts';
+import { raiseFirm, raiseInvalid } from './principle.ts';
 
 export const draftShowSpec: CommandSpec = {
   usage: 'draft show <D-token>',
@@ -88,42 +92,58 @@ export const commitSpec: CommandSpec = {
   options: { approved: { type: 'boolean' }, 'approval-quote': { type: 'string' } },
 };
 
-export function commit(args: string[]): CommandResult {
-  const { values, positionals } = parseCmd(args, commitSpec, { min: 1, max: 1 });
-  if (!flag(values, 'approved')) {
-    throw new PrinciplesError('E_NEEDS_USER', 'a store write needs the user\'s approval of the exact wording', {
-      hint: 'Show the card to the user first; commit only after they approve it (R4).',
-    });
+function firmWanted(draft: Draft): boolean {
+  if (draft.kind !== 'principle') return false;
+  if (draft.op === 'create') return true;
+  if (draft.op !== 'revise') return false;
+  const changed = asList(asMap(draft.change)?.changed_fields);
+  return changed.includes('statement') || changed.includes('strength');
+}
+
+function requireActive(registry: Registry, id: string): void {
+  const rec = registry.get(id, { followMerges: false });
+  if (rec.entity.status !== 'active') {
+    throw new PrinciplesError('E_INVALID', DRAFT_MESSAGES.notActive(String(rec.entity.id)), { hint: DRAFT_MESSAGES.notActiveHint });
   }
-  const { paths, registry } = openStore();
-  const draft = loadDraft(paths, positionals[0]!);
+}
+
+function commitDraft(paths: Paths, registry: Registry, draft: Draft, quote: string | undefined): CommandResult {
   if (draft.committed !== undefined) {
     const c = draft.committed;
     return { data: { id: c.id, version: c.version, kind: draft.kind, op: draft.op, message: c.message, already_committed: true }, next: ['Paste data.message to the user verbatim'] };
   }
-
-  const entity: YamlMap = structuredClone(draft.entity);
-  const quote = str(values, 'approval-quote');
+  assertAttended(paths, draft.session);
   if (quote !== undefined && draft.kind === 'case') {
     throw new PrinciplesError('E_USAGE', '--approval-quote applies to principles, terms and relations, not cases', {
       hint: 'Drop --approval-quote when committing a case draft',
     });
   }
+
+  const entity: YamlMap = structuredClone(draft.entity);
   if (quote !== undefined && quote.trim() !== '') appendQuote(entity, quote.trim(), draft.session);
   const at = now();
   entity.updated_at = at;
 
   let id: string;
-  let message: string;
-  let result;
   if (draft.op === 'create') {
     id = registry.allocateId(draft.kind);
     entity.id = id;
     entity.created_at = at;
+  } else {
+    id = String(draft.target_id);
+    requireActive(registry, id);
+    if (draft.op === 'merge') requireActive(registry, String(asMap(draft.change)?.into));
+  }
+
+  raiseInvalid(draft.kind, entity, `${draft.kind} ${id}`);
+  if (firmWanted(draft)) raiseFirm(entity, draft.firm_reason);
+
+  let result;
+  let message: string;
+  if (draft.op === 'create') {
     result = registry.write(draft.kind, entity, null);
     message = MARKERS.recorded(id, createdText(draft.kind, entity));
   } else {
-    id = String(draft.target_id);
     try {
       result = registry.write(draft.kind, entity, draft.base_version ?? null);
     } catch (e) {
@@ -146,4 +166,20 @@ export function commit(args: string[]): CommandResult {
     data: { id, version: result.version, kind: draft.kind, op: draft.op, message },
     next: ['Paste data.message to the user verbatim'],
   };
+}
+
+export function commit(args: string[]): CommandResult {
+  const { values, positionals } = parseCmd(args, commitSpec, { min: 1, max: 1 });
+  if (!flag(values, 'approved')) {
+    throw new PrinciplesError('E_NEEDS_USER', 'a store write needs the user\'s approval of the exact wording', {
+      hint: 'Show the card to the user first; commit only after they approve it (R4).',
+    });
+  }
+  const { paths, registry } = openStore();
+  const level = asMap(loadDraft(paths, positionals[0]!).entity.scope)?.level as ScopeLevel;
+  const storeId = registry.primaryFor(level).backend.describe().store_id;
+  return withStoreLock(paths, storeId, () => {
+    registry.refresh();
+    return commitDraft(paths, registry, loadDraft(paths, positionals[0]!), str(values, 'approval-quote'));
+  });
 }

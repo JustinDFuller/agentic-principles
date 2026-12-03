@@ -90,7 +90,7 @@ Use AskUserQuestion with one question:
 
 ## 5. Answer
 
-- **They picked a card:** run `principles commit <that D-token> --approved --approval-quote "<their note, if any>"`. Paste `data.message` verbatim.
+- **They picked a card:** run `principles commit <that D-token> --approved`. If they added a note, add `--approval-quote "<their note>"`. Paste `data.message` verbatim.
 - **Their note changes the wording:** draft again with the change (§3) and ask again with the new card. Never commit wording they haven't seen.
 - **`Refine P-… instead`:** run `principles show <id>`, then `principles principle revise <id> --expected-version <version>` with the change, and ask again with the revised card.
 - **`It's a requirement`:** follow `route_requirement` from §1: offer to add it to the plan or spec, then ask once why they want it.

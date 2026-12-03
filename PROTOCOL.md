@@ -86,7 +86,7 @@ When a hook adds `Possible correction or preference: …` to the context, treat 
 
    Show each option's card. In a harness with option previews, put the card in the preview; otherwise print the card above numbered options. If `data.similar` lists a near-duplicate, add the option "Refine P-… instead".
 6. **Apply the answer:**
-   - **Picked a card:** that approves the card's exact wording. Run `principles commit <D-token> --approved --approval-quote "<their words, if any>"` and paste `data.message`.
+   - **Picked a card:** that approves the card's exact wording. Run `principles commit <D-token> --approved`. If they added a note, add `--approval-quote "<their note>"`. Paste `data.message`.
    - **A note that changes the wording:** draft again and show the new card. Don't commit wording they haven't seen.
    - **"Just this case":** discard the draft (`principles draft discard <D-token>`). Then record the rejection so the candidate isn't proposed again; the user's choice is the approval for this record:
      ```

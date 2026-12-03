@@ -48,7 +48,8 @@ Store files, `config.yaml` and everything piped into the CLI use a strict subset
 - duplicate keys;
 - inline comments;
 - unquoted values containing `: ` or ` #`, or words YAML readers disagree on (`yes`, `no`, `on`, `off`);
-- quoted strings that span lines.
+- quoted strings that span lines;
+- raw U+2028 and U+2029 characters, anywhere in the file. Write them as `\u2028` and `\u2029`; the writer always escapes them.
 
 ## Example
 

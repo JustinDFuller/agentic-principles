@@ -79,6 +79,11 @@ export class Registry {
     return found !== undefined && found.backend instanceof JsonIndexBackend ? { source: found, index: found.backend } : null;
   }
 
+  refresh(): void {
+    this.fingerprints.clear();
+    for (const s of this.sources) s.backend.refresh();
+  }
+
   fingerprintOf(source: RegistrySource): string {
     let fp = this.fingerprints.get(source);
     if (fp === undefined) {

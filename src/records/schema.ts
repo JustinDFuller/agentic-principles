@@ -2,6 +2,7 @@ import type { ErrorDetail } from '../foundation/errors.ts';
 import { PrinciplesError } from '../foundation/errors.ts';
 import { isId, type RecordKind } from './ids.ts';
 import type { YamlMap, YamlValue } from '../foundation/yaml.ts';
+import { RECORD_MESSAGES } from '../vocabulary/vocabulary.ts';
 
 export const SCOPE_LEVELS = ['org', 'user', 'project', 'project_local'] as const;
 export const PRINCIPLE_KINDS = ['principle', 'meta'] as const;
@@ -251,6 +252,15 @@ const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const TAG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
 const STORE_ID_RE = /^st_[0-9A-Z]{8}$/;
+const WHEN_KEYS = ['tags_any', 'tags_all', 'projects', 'note'];
+
+export function isTimestamp(v: unknown): boolean {
+  return typeof v === 'string' && TIMESTAMP_RE.test(v);
+}
+
+export function isStoreId(v: unknown): boolean {
+  return typeof v === 'string' && STORE_ID_RE.test(v);
+}
 
 class Checker {
   readonly issues: ErrorDetail[] = [];
@@ -475,6 +485,10 @@ export function validateRelation(record: YamlMap): ErrorDetail[] {
     const a = c.get('from.id');
     const b = c.get('to.id');
     if (typeof a === 'string' && typeof b === 'string' && a > b) c.add('from.id', 'tension relations store the lower id in "from"');
+  }
+  const when = c.get('when');
+  if (when !== undefined) {
+    if (!isPlainMap(when) || Object.keys(when).some((k) => !WHEN_KEYS.includes(k))) c.add('when', RECORD_MESSAGES.whenShape);
   }
   c.strList('when.tags_any', { pattern: TAG_RE });
   c.strList('when.tags_all', { pattern: TAG_RE });

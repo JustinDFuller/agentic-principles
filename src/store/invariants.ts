@@ -1,10 +1,24 @@
 import { PrinciplesError } from '../foundation/errors.ts';
+import { STORE_MESSAGES } from '../vocabulary/vocabulary.ts';
 import type { RecordKind } from '../records/ids.ts';
 import type { ScannedFile, StoredRecord } from './backends/backend.ts';
 import { allScans, lineageKey, type Registry, type RegistrySource } from './registry.ts';
 import type { YamlMap, YamlValue } from '../foundation/yaml.ts';
 
-export type ViolationCode = 'MISSING_SOURCE' | 'UNPARSEABLE' | 'INVALID' | 'MISSING_ID' | 'COLLISION' | 'DANGLING_REFERENCE' | 'INDEX_DAMAGED';
+export type ViolationCode =
+  | 'MISSING_SOURCE'
+  | 'UNPARSEABLE'
+  | 'UNREADABLE'
+  | 'INVALID'
+  | 'MISSING_ID'
+  | 'COLLISION'
+  | 'DANGLING_REFERENCE'
+  | 'INDEX_DAMAGED'
+  | 'INVALID_SOURCE'
+  | 'SUCCESSOR_CYCLE'
+  | 'LEDGER_DAMAGED';
+
+const MAX_SUCCESSOR_HOPS = 5;
 
 export interface StoreViolation {
   code: ViolationCode;
@@ -108,6 +122,35 @@ function references(entries: Entry[]): StoreViolation[] {
   return out;
 }
 
+function successorCycles(entries: Entry[]): StoreViolation[] {
+  const next = new Map<string, string>();
+  for (const e of entries) {
+    const successor = asMap(e.record.entity.successor)?.id;
+    if (typeof successor === 'string' && !next.has(e.record.id)) next.set(e.record.id, successor);
+  }
+  const out: StoreViolation[] = [];
+  for (const e of entries) {
+    if (!next.has(e.record.id)) continue;
+    const seen = new Set<string>([e.record.id]);
+    let cur = next.get(e.record.id);
+    let hops = 0;
+    let broken = false;
+    while (cur !== undefined) {
+      hops += 1;
+      if (seen.has(cur) || hops > MAX_SUCCESSOR_HOPS) {
+        broken = true;
+        break;
+      }
+      seen.add(cur);
+      cur = next.get(cur);
+    }
+    if (broken) {
+      out.push({ code: 'SUCCESSOR_CYCLE', source: e.source, locator: e.locator, id: e.record.id, message: STORE_MESSAGES.successorCycle(e.record.id) });
+    }
+  }
+  return out;
+}
+
 export function checkStoreInvariants(registry: Registry): StoreViolation[] {
   const violations: StoreViolation[] = [];
   const entries: Entry[] = [];
@@ -118,12 +161,15 @@ export function checkStoreInvariants(registry: Registry): StoreViolation[] {
       violations.push({ code: 'MISSING_SOURCE', source: name, locator: 'SOURCE.yaml', message: problem });
       continue;
     }
+    for (const issue of source.backend.integrityIssues()) {
+      violations.push({ code: issue.code, source: name, locator: issue.locator, message: issue.message });
+    }
     for (const file of scanSource(registry, source, violations)) {
       for (const p of file.problems) violations.push({ code: p.code, source: name, locator: file.locator, message: p.message });
       if (file.record !== null) entries.push({ source: name, locator: file.locator, record: file.record });
     }
   }
-  return [...violations, ...collisions(entries), ...references(entries)];
+  return [...violations, ...collisions(entries), ...references(entries), ...successorCycles(entries)];
 }
 
 export function assertStoreInvariants(registry: Registry): void {

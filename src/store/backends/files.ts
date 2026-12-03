@@ -16,13 +16,15 @@ import {
 import { dirname, join, relative } from 'node:path';
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { recordKindOfId, type RecordKind } from '../../records/ids.ts';
-import { canonicalize, validate, type AnyRecord, type Scope } from '../../records/schema.ts';
+import { SCOPE_LEVELS, canonicalize, isStoreId, isTimestamp, validate, type AnyRecord, type Scope } from '../../records/schema.ts';
+import { STORE_MESSAGES } from '../../vocabulary/vocabulary.ts';
 import { parseFrontMatter, parseYaml, stringifyFrontMatter, stringifyYaml, type YamlMap } from '../../foundation/yaml.ts';
 import {
   filterRecords,
   recordsOf,
   type Backend,
   type Capabilities,
+  type IntegrityIssue,
   type LedgerEvent,
   type ListFilter,
   type PutInput,
@@ -64,6 +66,14 @@ export function newStoreId(): string {
   return `st_${body}`;
 }
 
+function asMap(v: unknown): YamlMap | undefined {
+  return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as YamlMap) : undefined;
+}
+
+function messageOf(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
 function sha256(text: string): string {
   return createHash('sha256').update(text).digest('hex');
 }
@@ -79,6 +89,25 @@ function writeAtomic(path: string, content: string): void {
     closeSync(fd);
   }
   renameSync(tmp, path);
+}
+
+const LEDGER_OUTCOMES = ['confirmed', 'corrected', 'unchallenged'];
+
+function ledgerLineProblem(line: string): string | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(line);
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e;
+    return STORE_MESSAGES.ledgerProblems.notJson;
+  }
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return STORE_MESSAGES.ledgerProblems.notObject;
+  const o = v as YamlMap;
+  if (typeof o.at !== 'string') return STORE_MESSAGES.ledgerProblems.at;
+  if (typeof o.id !== 'string') return STORE_MESSAGES.ledgerProblems.id;
+  if (typeof o.mv !== 'number') return STORE_MESSAGES.ledgerProblems.mv;
+  if (typeof o.outcome !== 'string' || !LEDGER_OUTCOMES.includes(o.outcome)) return STORE_MESSAGES.ledgerProblems.outcome;
+  return null;
 }
 
 function walk(dir: string): string[] {
@@ -159,8 +188,7 @@ export class FilesBackend implements Backend {
       this.describe();
       return null;
     } catch (e) {
-      if (!(e instanceof PrinciplesError)) throw e;
-      return e.message;
+      return messageOf(e);
     }
   }
 
@@ -178,14 +206,21 @@ export class FilesBackend implements Backend {
   }
 
   private readFile(kind: RecordKind, path: string): ScanEntry {
-    const text = readFileSync(path, 'utf8');
     const locator = relative(this.root, path);
+    let text: string;
+    try {
+      text = readFileSync(path, 'utf8');
+    } catch (e) {
+      return { path, file: { kind, locator, problems: [{ code: 'UNREADABLE', message: messageOf(e) }], record: null } };
+    }
     const hash = sha256(text);
     let doc;
     try {
       doc = parseFrontMatter(text);
     } catch (e) {
-      if (!(e instanceof PrinciplesError)) throw e;
+      if (!(e instanceof PrinciplesError)) {
+        return { path, file: { kind, locator, problems: [{ code: 'UNREADABLE', message: messageOf(e) }], record: null } };
+      }
       const line = typeof e.details.line === 'number' ? (e.details.line as number) : undefined;
       const problem: ScanProblem = { code: 'UNPARSEABLE', message: e.message, ...(line === undefined ? {} : { line }) };
       return { path, file: { kind, locator, problems: [problem], record: null } };
@@ -267,11 +302,66 @@ export class FilesBackend implements Backend {
     if (issues.length > 0) throw new PrinciplesError('E_INVALID', `${input.kind} ${id} is invalid`, { issues });
     const text = stringifyFrontMatter({ data: entity, body: input.body ?? existing?.body ?? '' });
     const path = this.pathFor(input.kind, entity);
+    if (existsSync(path) && !this.ownedBy(path, id)) {
+      throw new PrinciplesError('E_STORE_INVARIANT', STORE_MESSAGES.belongsToAnother(relative(this.root, path)), {
+        hint: STORE_MESSAGES.belongsToAnotherHint,
+      });
+    }
     const oldPath = this.scanEntries(input.kind).find((e) => e.file.record?.id === id)?.path;
     writeAtomic(path, text);
     if (oldPath !== undefined && oldPath !== path && existsSync(oldPath)) unlinkSync(oldPath);
     this.scans.clear();
     return { version, hash: sha256(text), locator: relative(this.root, path) };
+  }
+
+  private ownedBy(path: string, id: string): boolean {
+    const text = readFileSync(path, 'utf8');
+    try {
+      return parseFrontMatter(text).data.id === id;
+    } catch (e) {
+      if (!(e instanceof PrinciplesError)) throw e;
+      return false;
+    }
+  }
+
+  integrityIssues(): IntegrityIssue[] {
+    return [...this.sourceIssues(), ...this.ledgerIssues()];
+  }
+
+  private sourceIssues(): IntegrityIssue[] {
+    const src = parseYaml(readFileSync(join(this.root, SOURCE_FILE), 'utf8'));
+    const scope = asMap(src.scope);
+    const problems: Array<[string, string]> = [];
+    if (src.schema !== 'principles/source@1') problems.push(['schema', STORE_MESSAGES.sourceProblems.schema]);
+    if (!isStoreId(src.store_id)) problems.push(['store_id', STORE_MESSAGES.sourceProblems.storeId]);
+    if (src.format_version !== FORMAT_VERSION) problems.push(['format_version', STORE_MESSAGES.sourceProblems.formatVersion]);
+    if (typeof scope?.level !== 'string' || !(SCOPE_LEVELS as readonly string[]).includes(scope.level)) {
+      problems.push(['scope.level', STORE_MESSAGES.sourceProblems.scopeLevel(SCOPE_LEVELS)]);
+    }
+    if (typeof scope?.key !== 'string' || scope.key === '') problems.push(['scope.key', STORE_MESSAGES.sourceProblems.scopeKey]);
+    if (!isTimestamp(src.created_at)) problems.push(['created_at', STORE_MESSAGES.sourceProblems.createdAt]);
+    return problems.map(([field, problem]) => ({
+      code: 'INVALID_SOURCE',
+      locator: SOURCE_FILE,
+      message: STORE_MESSAGES.invalidSource(field, problem),
+    }));
+  }
+
+  private ledgerIssues(): IntegrityIssue[] {
+    const dir = join(this.root, 'ledger');
+    if (!existsSync(dir)) return [];
+    const out: IntegrityIssue[] = [];
+    for (const name of readdirSync(dir).filter((n) => n.endsWith('.jsonl')).sort()) {
+      const locator = join('ledger', name);
+      readFileSync(join(dir, name), 'utf8')
+        .split('\n')
+        .forEach((line, i) => {
+          if (line.trim() === '') return;
+          const problem = ledgerLineProblem(line);
+          if (problem !== null) out.push({ code: 'LEDGER_DAMAGED', locator, message: STORE_MESSAGES.ledgerLine(locator, i + 1, problem) });
+        });
+    }
+    return out;
   }
 
   append(stream: 'ledger', events: LedgerEvent[]): void {

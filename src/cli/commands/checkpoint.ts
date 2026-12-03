@@ -1,8 +1,9 @@
 import { assertCheckpoint, buildCheckpoint, commitCheckpoint, correctUse, endSession } from '../../checkpoints/checkpoint.ts';
 import { openDrafts } from '../../drafts/drafts.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
-import { pendingEntries } from '../../checkpoints/journal.ts';
-import { markCheckpointAction } from '../../sessions/sessions.ts';
+import { LEDGER_LEVEL, pendingEntries } from '../../checkpoints/journal.ts';
+import { withStoreLock } from '../../store/lock.ts';
+import { assertAttended, markCheckpointAction } from '../../sessions/sessions.ts';
 import { CHECKPOINT_MESSAGES, CHECKPOINT_NEXT } from '../../vocabulary/vocabulary.ts';
 import { flag, idList, openStore, parseCmd, readStdin, requireSession, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
@@ -37,10 +38,15 @@ export function checkpointCommit(args: string[]): CommandResult {
     });
   }
   const store = openStore();
-  const r = commitCheckpoint(store, tag, {
-    promote: idList(str(values, 'promote'), '--promote'),
-    except: idList(str(values, 'except'), '--except'),
-    checkpoint: str(values, 'checkpoint'),
+  assertAttended(store.paths, tag);
+  const storeId = store.registry.primaryFor(LEDGER_LEVEL).backend.describe().store_id;
+  const r = withStoreLock(store.paths, storeId, () => {
+    store.registry.refresh();
+    return commitCheckpoint(store, tag, {
+      promote: idList(str(values, 'promote'), '--promote'),
+      except: idList(str(values, 'except'), '--except'),
+      checkpoint: str(values, 'checkpoint'),
+    });
   });
   markCheckpointAction(store.paths, tag);
   return { data: { ...r }, next: ['Paste data.message to the user verbatim'] };
@@ -56,7 +62,12 @@ export function checkpointCorrect(args: string[]): CommandResult {
   const tag = requireSession(str(values, 'session'));
   const note = readStdin().trim();
   const store = openStore();
-  const r = correctUse(store, tag, positionals[0]!, note === '' ? undefined : note, str(values, 'checkpoint'));
+  assertAttended(store.paths, tag);
+  const storeId = store.registry.primaryFor(LEDGER_LEVEL).backend.describe().store_id;
+  const r = withStoreLock(store.paths, storeId, () => {
+    store.registry.refresh();
+    return correctUse(store, tag, positionals[0]!, note === '' ? undefined : note, str(values, 'checkpoint'));
+  });
   markCheckpointAction(store.paths, tag);
   return { data: { id: r.id, reset: r.reset, version: r.version, message: r.message }, next: r.next };
 }

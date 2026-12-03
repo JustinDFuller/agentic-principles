@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { cleanup, tmpDir } from '../helpers.ts';
@@ -57,6 +57,33 @@ export class Sandbox {
     const lines = r.stdout.split('\n');
     if (lines.length !== 2 || lines[1] !== '') throw new Error(`stdout is not exactly one line: ${JSON.stringify(r.stdout)}\nstderr: ${r.stderr}`);
     return { env: JSON.parse(lines[0]!), status: r.status, stdout: r.stdout, stderr: r.stderr };
+  }
+
+  runMany(commands: Array<{ args: string[]; input?: string }>): Promise<Result[]> {
+    return Promise.all(
+      commands.map(
+        ({ args, input }) =>
+          new Promise<Result>((resolvePromise, reject) => {
+            const child = spawn(process.execPath, [LAUNCHER, ...args], { env: this.env() });
+            let stdout = '';
+            let stderr = '';
+            child.stdout.setEncoding('utf8');
+            child.stderr.setEncoding('utf8');
+            child.stdout.on('data', (d: string) => (stdout += d));
+            child.stderr.on('data', (d: string) => (stderr += d));
+            child.on('error', reject);
+            child.on('close', (status) => {
+              const lines = stdout.split('\n');
+              if (lines.length !== 2 || lines[1] !== '') {
+                reject(new Error(`stdout is not exactly one line: ${JSON.stringify(stdout)}\nstderr: ${stderr}`));
+                return;
+              }
+              resolvePromise({ env: JSON.parse(lines[0]!), status, stdout, stderr });
+            });
+            child.stdin.end(input ?? '');
+          }),
+      ),
+    );
   }
 
   hook(event: string, input: unknown, extraEnv: Record<string, string> = {}): HookResult {

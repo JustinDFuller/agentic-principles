@@ -39,11 +39,15 @@ Checked when the registry opens:
 - Every record file parses and passes its schema.
 - No id names unrelated records in two sources. The same lineage (same `origin_store` and `created_at`) is a copy, not a collision.
 - Every reference resolves: a principle's terms, a relation's endpoints, and successors.
+- `SOURCE.yaml` has the source schema, a store id, format version 1, a valid scope and a timestamp (`INVALID_SOURCE`).
+- Following `successor.id` from any record ends within 5 hops without revisiting a record (`SUCCESSOR_CYCLE`).
+- Every non-empty line of `ledger/*.jsonl` is a JSON event with a string `at` and `id`, a number `mv` and a known `outcome` (`LEDGER_DAMAGED`).
 
 - An index file, if present, parses. A stale index is normal and is rebuilt; a damaged one is a violation.
 
 A violation stops the command with `E_STORE_INVARIANT`, listing each broken file.
 - `principles doctor` and `principles status` still run on a broken store, because their job is to report. doctor also repairs what it can.
+- A store root or record directory that is a symbolic link is a `SYMLINKED_DIRECTORY` warning from doctor. Nothing else changes.
 - A failure to read or write the index is `E_INDEX`, and the fix is to delete the index file; it is rebuilt from the store.
 
 ### Bookkeeping files
@@ -66,6 +70,12 @@ They're checked when a command reads them (a session file when that session is u
 - Flags that don't apply to a draft's kind, such as `--approval-quote` on a case, are usage errors, not ignored.
 - `commit` requires `--approved`. Without it: `E_NEEDS_USER`.
 - A revision commits only if the record is still at the version it was drafted from. Otherwise `E_VERSION_CONFLICT`.
+- A write never replaces another record's file. If the target file's `id` differs or the file doesn't parse, the write fails with `E_STORE_INVARIANT` and writes nothing.
+- A commit or checkpoint write holds the store's commit lock (`<state>/locks/<store id>.lock`) for the whole operation, and re-reads the store after taking it. A lock whose process is gone is removed. A lock held by a live process fails with `E_LOCKED` after 5 seconds.
+- Each draft is re-checked at commit: its entity is validated with the final id and timestamps, and firmness is checked unless `--firm-reason` was given.
+- A merge commits only while its target is still active, and a retire or merge only while its record is still active. Otherwise `E_INVALID`.
+- No commits from unattended sessions. A draft or checkpoint in a session recorded as unattended fails with `E_NEEDS_USER`.
+- A draft file is read only if its token equals its file name and its fields have the expected types. Otherwise `E_STATE_DAMAGED`.
 
 ### Conflicts
 - Precedence comes only from recorded relations and meta-principles.

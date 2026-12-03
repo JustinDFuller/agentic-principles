@@ -1,4 +1,5 @@
 import { PrinciplesError } from './errors.ts';
+import { YAML_MESSAGES } from '../vocabulary/vocabulary.ts';
 
 export type YamlValue = string | number | boolean | null | YamlValue[] | { [key: string]: YamlValue };
 export type YamlMap = { [key: string]: YamlValue };
@@ -31,6 +32,8 @@ class Parser {
   private i = 0;
 
   constructor(src: string) {
+    const separator = /[\u2028\u2029]/.exec(src);
+    if (separator !== null) fail(src.slice(0, separator.index).split('\n').length, YAML_MESSAGES.rawLineSeparator);
     this.lines = src.replace(/\r\n/g, '\n').split('\n');
   }
 
@@ -42,7 +45,7 @@ class Parser {
     this.skipIgnorable();
     if (this.i >= this.lines.length) return null;
     const raw = this.lines[this.i]!;
-    const m = /^( *)(.*)$/.exec(raw)!;
+    const m = /^( *)([^\n]*)$/.exec(raw)!;
     if (m[2]!.startsWith('\t') || /^ *\t/.test(raw)) fail(this.i + 1, 'tabs are not allowed in indentation');
     return { no: this.i + 1, indent: m[1]!.length, text: m[2]!.replace(/\s+$/, ''), raw };
   }
@@ -306,7 +309,7 @@ function quote(s: string): string {
     else if (ch === '\n') out += '\\n';
     else if (ch === '\t') out += '\\t';
     else if (ch === '\r') out += '\\r';
-    else if (code < 0x20 || code === 0x7f) out += `\\u${code.toString(16).padStart(4, '0')}`;
+    else if (code < 0x20 || code === 0x7f || code === 0x2028 || code === 0x2029) out += `\\u${code.toString(16).padStart(4, '0')}`;
     else out += ch;
   }
   return `${out}"`;
@@ -315,7 +318,7 @@ function quote(s: string): string {
 function blockStyle(s: string): '|' | '|-' | null {
   if (!s.includes('\n')) return null;
   if (s.startsWith(' ') || s.startsWith('\n')) return null;
-  if (/[\t\r]/.test(s) || /[\u0000-\u0008\u000b-\u001f\u007f]/.test(s)) return null;
+  if (/[\t\r]/.test(s) || /[\u0000-\u0008\u000b-\u001f\u007f\u2028\u2029]/.test(s)) return null;
   if (s.endsWith('\n\n')) return null;
   if (s.split('\n').some((l) => /\s+$/.test(l))) return null;
   return s.endsWith('\n') ? '|' : '|-';

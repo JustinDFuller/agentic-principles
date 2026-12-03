@@ -1,6 +1,7 @@
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { PrinciplesError, parseStateJson, stateDamaged } from '../foundation/errors.ts';
+import { DRAFT_MESSAGES } from '../vocabulary/vocabulary.ts';
 import { generateId, kindOfId, normalizeId, type RecordKind } from '../records/ids.ts';
 import { now } from '../foundation/clock.ts';
 import type { Paths } from '../store/config.ts';
@@ -32,6 +33,33 @@ export interface Draft {
 
 export const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
 
+const DRAFT_OPS: readonly string[] = ['create', 'revise', 'retire', 'merge'];
+const DRAFT_KINDS: readonly string[] = ['principle', 'term', 'relation', 'case'];
+const DRAFT_TOKEN_RE = /^D-[0-9A-HJKMNP-TV-Z]{7}$/;
+
+function isObject(v: unknown): v is YamlMap {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function draftProblem(stem: string, raw: unknown): string | null {
+  if (!isObject(raw)) return DRAFT_MESSAGES.problems.notObject;
+  if (raw.token !== stem) return DRAFT_MESSAGES.problems.tokenName;
+  if (typeof raw.token !== 'string' || !DRAFT_TOKEN_RE.test(raw.token)) return DRAFT_MESSAGES.problems.tokenFormat;
+  if (typeof raw.op !== 'string' || !DRAFT_OPS.includes(raw.op)) return DRAFT_MESSAGES.problems.op;
+  if (typeof raw.kind !== 'string' || !DRAFT_KINDS.includes(raw.kind)) return DRAFT_MESSAGES.problems.kind;
+  if (!isObject(raw.entity)) return DRAFT_MESSAGES.problems.entity;
+  if (typeof raw.created_at !== 'string' || typeof raw.expires_at !== 'string') return DRAFT_MESSAGES.problems.times;
+  if (raw.committed !== undefined && (!isObject(raw.committed) || typeof raw.committed.id !== 'string')) return DRAFT_MESSAGES.problems.committed;
+  return null;
+}
+
+function draftFrom(path: string, stem: string, text: string): Draft {
+  const raw: unknown = parseStateJson(path, text);
+  const problem = draftProblem(stem, raw);
+  if (problem !== null) throw stateDamaged(path, problem);
+  return raw as Draft;
+}
+
 function iso(ms: number): string {
   return new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
@@ -55,7 +83,7 @@ export function isExpired(d: Draft, at: string = now()): boolean {
 function readRaw(paths: Paths, token: string): Draft | null {
   const p = pathOf(paths, token);
   if (!existsSync(p)) return null;
-  return parseStateJson(p, readFileSync(p, 'utf8')) as Draft;
+  return draftFrom(p, token, readFileSync(p, 'utf8'));
 }
 
 function save(paths: Paths, d: Draft): void {
@@ -118,7 +146,7 @@ export function listDrafts(paths: Paths): Draft[] {
     .map((name) => {
       const p = join(paths.draftsDir, name);
       if (!/^D-[0-9A-Z]{7}\.json$/.test(name)) throw stateDamaged(p, 'drafts are named D-XXXXXXX.json, and this file is not one');
-      return parseStateJson(p, readFileSync(p, 'utf8')) as Draft;
+      return draftFrom(p, name.slice(0, -'.json'.length), readFileSync(p, 'utf8'));
     });
 }
 

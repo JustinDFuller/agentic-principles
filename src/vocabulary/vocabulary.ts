@@ -418,3 +418,61 @@ export const GATE_NEXT = {
   applyExisting: 'Cite the principle in your reply exactly as data.matches[0].cite',
   rejected: 'The user rejected this before; do not propose it again',
 } as const;
+
+export const YAML_MESSAGES = {
+  rawLineSeparator: 'raw U+2028/U+2029 is not allowed; write it as \\u2028',
+} as const;
+
+export const RECORD_MESSAGES = {
+  whenShape: 'must be a mapping whose only keys are tags_any, tags_all, projects and note',
+} as const;
+
+export const STORE_MESSAGES = {
+  belongsToAnother: (locator: string) => `${locator} belongs to another record`,
+  belongsToAnotherHint: 'Run principles doctor --fix to put files back under their own names',
+  invalidSource: (field: string, problem: string) => `SOURCE.yaml ${field} ${problem}`,
+  sourceProblems: {
+    schema: 'must be "principles/source@1"',
+    storeId: 'must look like st_XXXXXXXX',
+    formatVersion: 'must be 1',
+    scopeLevel: (levels: readonly string[]) => `must be one of: ${levels.join(', ')}`,
+    scopeKey: 'must be a non-empty string',
+    createdAt: 'must be an RFC3339 UTC timestamp',
+  },
+  successorCycle: (id: string) => `${id} follows merge successors into a loop, or more than 5 hops`,
+  ledgerLine: (locator: string, line: number, problem: string) => `${locator} line ${line} ${problem}`,
+  ledgerProblems: {
+    notJson: 'is not valid JSON',
+    notObject: 'is not a JSON object',
+    at: 'needs a string "at"',
+    id: 'needs a string "id"',
+    mv: 'needs a number "mv"',
+    outcome: 'needs an outcome of confirmed, corrected or unchallenged',
+  },
+  locked: (pid: string) => `Another principles command is changing the store (pid ${pid})`,
+  lockedHint: (path: string) => `Try again; if no principles command is running, delete ${path}`,
+} as const;
+
+export const DRAFT_MESSAGES = {
+  problems: {
+    notObject: 'is not a JSON object',
+    tokenName: 'token must equal the file name',
+    tokenFormat: 'token must look like D-XXXXXXX',
+    op: 'op must be one of: create, revise, retire, merge',
+    kind: 'kind must be one of: principle, term, relation, case',
+    entity: 'entity must be an object',
+    times: 'created_at and expires_at must be strings',
+    committed: 'committed must be an object with a string id',
+  },
+  notActive: (id: string) => `${id} is no longer active`,
+  notActiveHint: 'Only active records can be changed; draft again from the current record',
+} as const;
+
+export const SESSION_MESSAGES = {
+  unattended: 'This session is unattended, so no one can approve this',
+  unattendedHint: 'Show the card or checkpoint as your reply and stop; the user can approve it in an attended session',
+} as const;
+
+export const DOCTOR_MESSAGES = {
+  symlinked: (locator: string) => `${locator} is a symbolic link; the store is read and written through it`,
+} as const;
