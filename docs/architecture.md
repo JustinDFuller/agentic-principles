@@ -76,6 +76,9 @@ They're checked when a command reads them (a session file when that session is u
 - Every journal entry in a checkpoint still resolves to a principle.
 - Each principle counts toward maturity at most once per session.
 - A checkpoint counts as reviewed only after `checkpoint commit`, `correct` or `defer`. Running `checkpoint show` doesn't count.
+- `commit`, `correct` and `defer` need `--checkpoint <id>`, the id from the `show` the user answered. A stale id is `E_VERSION_CONFLICT`.
+- `correct` only applies to a principle in the checkpoint, and writes to the session that recorded the use.
+- A `relation` whose endpoint changed meaning after it was recorded is stale. `resolve` returns `needs_judgment` (`stale_rule`) for it, and doctor warns `STALE_RELATION`.
 
 ### Claude Code adapter
 - Hook stdin is valid hook JSON with a `session_id`.

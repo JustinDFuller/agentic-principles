@@ -124,6 +124,20 @@ describe('resolve: precedes edges', () => {
     assert.deepEqual([r.data.winner, r.data.via, r.data.judgment], [B, [noted], ['if it is risky']]);
   });
 
+  it('a tags_any subset is narrower, so the edge with the smaller set wins', () => {
+    rel('precedes', A, B, { tags_any: ['refactoring', 'deploy', 'release'] });
+    const narrow = rel('precedes', B, A, { tags_any: ['refactoring'] });
+    const r = go({ tags: ['refactoring'], paths: [] });
+    assert.deepEqual([r.data.result, r.data.winner, r.data.via], ['resolved', B, [narrow]]);
+  });
+
+  it('an edge narrower on one key and looser on another is an edge_conflict', () => {
+    rel('precedes', A, B, { tags_any: ['x'] });
+    rel('precedes', B, A, { tags_any: ['x', 'y'], projects: ['web'] });
+    const r = go({ tags: ['x', 'y'], paths: [], project: 'web' });
+    assert.deepEqual([r.data.result, r.data.reason], ['unresolved', 'edge_conflict']);
+  });
+
   it('both directions, equally specific: unresolved with edge_conflict', () => {
     rel('precedes', A, B);
     rel('precedes', B, A);

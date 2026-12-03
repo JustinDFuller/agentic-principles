@@ -53,8 +53,8 @@ export function openStore(paths: Paths = resolvePaths()): Open {
   return { paths, config, registry };
 }
 
-export function readStdin(): string {
-  if (process.stdin.isTTY) return '';
+export function readStdinBuffer(): Buffer {
+  if (process.stdin.isTTY) return Buffer.alloc(0);
   const chunks: Buffer[] = [];
   const buf = Buffer.alloc(65536);
   for (;;) {
@@ -73,7 +73,11 @@ export function readStdin(): string {
     if (n === 0) break;
     chunks.push(Buffer.from(buf.subarray(0, n)));
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return Buffer.concat(chunks);
+}
+
+export function readStdin(): string {
+  return readStdinBuffer().toString('utf8');
 }
 
 export function parseInput(text: string, command: string, kind: keyof typeof STDIN_EXAMPLES): YamlMap {

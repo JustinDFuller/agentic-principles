@@ -11,6 +11,7 @@ import { openDrafts } from '../../drafts/drafts.ts';
 import { flag, parseCmd, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { scanAll } from './doctor.ts';
+import { staleRelations } from '../../conflicts/stale.ts';
 
 export const initSpec: CommandSpec = {
   usage: 'init [--store <path>] [--git] [--scope-key local]',
@@ -127,6 +128,7 @@ export function status(args: string[]): CommandResult {
       invalid_records: invalid.size,
       store_ok: storeOk,
       violations: violations.length,
+      stale_relations: staleRelations(registry).length,
     },
     next: storeOk ? [] : ['Run principles doctor to see every problem and fix what it can'],
   };

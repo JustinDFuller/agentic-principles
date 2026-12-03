@@ -91,6 +91,21 @@ describe('terms, relations, cases', () => {
     assert.equal(sb.run(['list', '--kind', 'relation', '--status', 'all']).env.data.count, 1);
   });
 
+  it('a relation card names every condition present, and only those', () => {
+    const a = sb.commitPrinciple('Prefer small steps.');
+    const b = sb.commitPrinciple('Prefer finishing what was started.');
+    const full = sb.run(
+      ['relation', 'draft'],
+      `type: precedes\nfrom: ${a}\nto: ${b}\nrationale: Finishing wins.\nwhen:\n  tags_any:\n    - alpha\n    - beta\n  tags_all:\n    - gamma\n    - delta\n  projects:\n    - web\n    - api\n  note: only for releases\n`,
+    );
+    assert.equal(full.status, 0, full.stdout);
+    assert.ok(full.env.data.card.includes(`${a} precedes ${b} when #alpha #beta (any), all of #gamma #delta, in projects web, api, note: only for releases`));
+    const only = sb.run(['relation', 'draft'], `type: precedes\nfrom: ${a}\nto: ${b}\nrationale: Finishing wins.\nwhen:\n  projects:\n    - web\n`);
+    assert.ok(only.env.data.card.includes(`${a} precedes ${b} when in projects web —`));
+    assert.equal(only.env.data.card.includes('(any)'), false);
+    assert.equal(only.env.data.card.includes('note:'), false);
+  });
+
   it('case draft and commit', () => {
     const p = sb.commitPrinciple('Prefer small steps.');
     const d = sb.run(

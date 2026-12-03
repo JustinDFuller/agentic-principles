@@ -2,6 +2,7 @@ import { PrinciplesError } from '../foundation/errors.ts';
 import type { Registry } from '../store/registry.ts';
 import { CONFLICT_NEXT, CONFLICT_REASONS, MARKERS } from '../vocabulary/vocabulary.ts';
 import type { YamlMap } from '../foundation/yaml.ts';
+import { staleEndpoints, type StaleEndpoint } from './stale.ts';
 
 export interface ResolveContext {
   tags: string[];
@@ -16,7 +17,7 @@ export interface Precedent {
   outcome: string;
 }
 
-export type ResolveReason = 'tension' | 'edge_conflict' | 'asked_by' | 'meta_disagreement' | 'no_rule';
+export type ResolveReason = 'tension' | 'edge_conflict' | 'asked_by' | 'meta_disagreement' | 'no_rule' | 'stale_rule';
 
 export interface ResolveResult {
   result: 'resolved' | 'unresolved' | 'needs_judgment';
@@ -39,6 +40,7 @@ interface Edge {
   from: string;
   to: string;
   when: YamlMap;
+  stale: StaleEndpoint[];
 }
 
 const MAX_DEPTH = 3;
@@ -64,9 +66,65 @@ export function evalWhen(when: YamlMap, ctx: ResolveContext): Tri {
   return typeof when.note === 'string' && when.note !== '' ? 'judgment' : 'true';
 }
 
-function specificity(when: YamlMap): number {
-  const conditions = new Set([...strList(when.tags_any), ...strList(when.tags_all), ...strList(when.projects)]);
-  return conditions.size + (typeof when.note === 'string' && when.note !== '' ? 1 : 0);
+type Order = 'equal' | 'narrower' | 'looser' | 'incomparable';
+type Restriction = Set<string> | null;
+
+function restriction(list: string[], absent: Restriction): Restriction {
+  return list.length > 0 ? new Set(list) : absent;
+}
+
+function subsetOf(a: Restriction, b: Restriction): boolean {
+  if (b === null) return true;
+  if (a === null) return false;
+  return [...a].every((t) => b.has(t));
+}
+
+function compareRestrictions(x: Restriction, y: Restriction): Order {
+  const xWithin = subsetOf(x, y);
+  const yWithin = subsetOf(y, x);
+  if (xWithin && yWithin) return 'equal';
+  if (xWithin) return 'narrower';
+  if (yWithin) return 'looser';
+  return 'incomparable';
+}
+
+function compareNotes(x: string | undefined, y: string | undefined): Order {
+  if (x === y) return 'equal';
+  if (x === undefined) return 'looser';
+  if (y === undefined) return 'narrower';
+  return 'incomparable';
+}
+
+function invert(o: Order): Order {
+  if (o === 'narrower') return 'looser';
+  if (o === 'looser') return 'narrower';
+  return o;
+}
+
+function noteText(when: YamlMap): string | undefined {
+  return typeof when.note === 'string' && when.note !== '' ? when.note : undefined;
+}
+
+function conditionOrders(x: YamlMap, y: YamlMap): Order[] {
+  return [
+    compareRestrictions(restriction(strList(x.tags_any), null), restriction(strList(y.tags_any), null)),
+    invert(compareRestrictions(restriction(strList(x.tags_all), new Set()), restriction(strList(y.tags_all), new Set()))),
+    compareRestrictions(restriction(strList(x.projects), null), restriction(strList(y.projects), null)),
+    compareNotes(noteText(x), noteText(y)),
+  ];
+}
+
+function atLeastAsNarrow(x: Edge, y: Edge): boolean {
+  return conditionOrders(x.when, y.when).every((o) => o === 'equal' || o === 'narrower');
+}
+
+function narrower(x: Edge, y: Edge): boolean {
+  const orders = conditionOrders(x.when, y.when);
+  return orders.every((o) => o === 'equal' || o === 'narrower') && orders.some((o) => o === 'narrower');
+}
+
+function mostSpecific(edges: Edge[]): Edge | undefined {
+  return edges.find((x) => edges.every((y) => y === x || atLeastAsNarrow(x, y)));
 }
 
 function noteOf(e: Edge): string[] {
@@ -134,6 +192,7 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
       from: canon(String(map(r.entity.from).id)),
       to: canon(String(map(r.entity.to).id)),
       when: map(r.entity.when),
+      stale: staleEndpoints(registry, r.entity),
     }));
 
   const precedents = (): Precedent[] =>
@@ -163,6 +222,10 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
   });
 
   const between = edges.filter((e) => (e.from === A && e.to === B) || (e.from === B && e.to === A));
+  const staleRule = between.find((e) => e.stale.length > 0 && evalWhen(e.when, ctx) !== 'false');
+  if (staleRule !== undefined) {
+    return open('needs_judgment', 'stale_rule', CONFLICT_REASONS.stale_rule(staleRule.id, staleRule.stale[0]!.id));
+  }
   if (between.some((e) => e.type === 'tension')) return open('needs_judgment', 'tension', CONFLICT_REASONS.tension);
 
   const kept = between.filter((e) => e.type === 'precedes' && evalWhen(e.when, ctx) !== 'false');
@@ -171,14 +234,11 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
   if (aOver.length > 0 && bOver.length === 0) return resolved(A, aOver.map((e) => e.id), false, aOver.flatMap(noteOf));
   if (bOver.length > 0 && aOver.length === 0) return resolved(B, bOver.map((e) => e.id), false, bOver.flatMap(noteOf));
   if (aOver.length > 0 && bOver.length > 0) {
-    const best = (es: Edge[]): Edge => es.reduce((m, e) => (specificity(e.when) > specificity(m.when) ? e : m));
-    const ea = best(aOver);
-    const eb = best(bOver);
-    const sa = specificity(ea.when);
-    const sb = specificity(eb.when);
-    if (sa === sb) return open('unresolved', 'edge_conflict', CONFLICT_REASONS.edge_conflict);
-    const win = sa > sb ? ea : eb;
-    return resolved(win.from, [win.id], false, noteOf(win));
+    const ea = mostSpecific(aOver);
+    const eb = mostSpecific(bOver);
+    if (ea !== undefined && bOver.every((o) => narrower(ea, o))) return resolved(A, [ea.id], false, noteOf(ea));
+    if (eb !== undefined && aOver.every((o) => narrower(eb, o))) return resolved(B, [eb.id], false, noteOf(eb));
+    return open('unresolved', 'edge_conflict', CONFLICT_REASONS.edge_conflict);
   }
 
   const live = edges.filter((e) => e.type === 'precedes' && evalWhen(e.when, ctx) === 'true');

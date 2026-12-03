@@ -20,6 +20,25 @@ describe('revisions, retire and merge', () => {
     return parseFrontMatter(readFileSync(join(sb.store, 'principles', file), 'utf8')).data as any;
   };
 
+  it('a relation recorded before an endpoint changed meaning is stale, in resolve, doctor, status and show', () => {
+    const other = sb.commitPrinciple('Prefer finishing what was started.');
+    const d = sb.run(['relation', 'draft'], `type: precedes\nfrom: ${id}\nto: ${other}\nrationale: Small steps first.\n`);
+    const rel = sb.run(['commit', d.env.data.token, '--approved']).env.data.id as string;
+    assert.equal(sb.run(['resolve', id, other]).env.data.result, 'resolved');
+    const r = sb.run(['principle', 'revise', id, '--expected-version', '1'], 'statement: Prefer small, reviewable steps.\n');
+    assert.equal(sb.run(['commit', r.env.data.token, '--approved']).status, 0);
+    const res = sb.run(['resolve', id, other]);
+    assert.equal(res.env.data.result, 'needs_judgment');
+    assert.equal(res.env.data.reason, 'stale_rule');
+    assert.equal(res.env.data.message, `Conflict: ${id} vs ${other} — rule ${rel} was recorded before ${id} changed meaning; ask whether it still applies`);
+    assert.equal(sb.run(['status']).env.data.stale_relations, 1);
+    const doctor = sb.run(['doctor']);
+    assert.equal(doctor.env.data.healthy, true);
+    assert.ok(doctor.env.data.issues.some((i: any) => i.code === 'STALE_RELATION' && i.severity === 'warning' && i.locator === rel));
+    const shown = sb.run(['show', id, '--with', 'relations']).env.data.relations as Array<{ line: string }>;
+    assert.ok(shown[0]!.line.endsWith(` (stale: recorded before ${id} changed)`));
+  });
+
   it('a semantic revise raises meaning_version and keeps previous_statement', () => {
     const d = sb.run(['principle', 'revise', id, '--expected-version', '1'], 'statement: Prefer small, reviewable steps.\n');
     assert.equal(d.status, 0, d.stdout);

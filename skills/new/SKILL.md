@@ -28,6 +28,7 @@ Branch on `data.action`:
 - `route_requirement`: follow `next[]`. Never write to a plan or spec file without the user's yes. Stop.
 - `none`: if `data.reason` is `rejected before`, don't propose it again. Stop.
 - `resolve`: use the `principles:resolve` skill with `data.resolve`. Stop.
+- `elicit` with `data.mode: compare`: (1) compare the user's words with the cite in `data.matches[0].cite`; (2) if they agree, cite it as shown and record nothing new, then stop; (3) if they differ, this is a revision: draft it with `principles principle revise <data.target> --expected-version <data.target_version>` (§3), then ask (§4). The ask-at-end rule below still applies.
 - `elicit`: continue. If `data.halt` is true, you will still draft (§2–3), but in §4 output the question as your final message and do nothing else.
   If data.ask_at_end is true, do what the user explicitly asked, record nothing, and end your reply with the Principle check (§4, headless form).
 

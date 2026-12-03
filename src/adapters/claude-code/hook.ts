@@ -1,7 +1,7 @@
-import { readStdin } from '../../cli/common.ts';
+import { readStdinBuffer } from '../../cli/common.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { MESSAGES } from '../../vocabulary/vocabulary.ts';
-import { hookCtx, hookJson, parseHookInput } from './common.ts';
+import { decodeHookStdin, hookCtx, hookJson, parseHookInput } from './common.ts';
 
 type Handler = (ctx: ReturnType<typeof hookCtx>) => string | undefined;
 
@@ -27,7 +27,7 @@ export async function runHook(args: string[]): Promise<void> {
       throw new PrinciplesError('E_USAGE', `unsupported harness "${args[harness + 1] ?? ''}"`);
     }
     const handler = await load();
-    const out = handler(hookCtx(parseHookInput(readStdin())));
+    const out = handler(hookCtx(parseHookInput(decodeHookStdin(readStdinBuffer()))));
     if (out !== undefined && out !== '') process.stdout.write(out.endsWith('\n') ? out : `${out}\n`);
   } catch (e) {
     if (debug) process.stderr.write(`principles hook ${event}: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`);

@@ -18,7 +18,7 @@ export function renderProtocolCard(i: ProtocolCardInput): string {
     `1. At a trigger (the user corrects you; states a preference such as "always", "never", "I prefer"; a fork where the choice reflects values or taste; your default may differ from theirs; two principles disagree; an edge case of a principle), run: ${i.cli} gate --trigger <correction|preference|fork|default_mismatch|conflict|boundary> --session ${i.session} with the situation and the user's exact words on stdin. Do what data.action and next[] say.${skill} When ask_now is true, ask now.`,
     '2. When you apply a principle, cite it exactly as the CLI gives it: Applying P-…: "…" for workshop principles, [P-…] for the rest.',
     `3. The store changes only through ${i.cli} commit D-… --approved, after the user picked that exact card. Paste cards and messages from the CLI verbatim.`,
-    '4. Mark an option "(Recommended)" only when a stored principle or the user\'s quoted words support it, and name that basis.',
+    '4. Mark an option "(Recommended)" only as the gate\'s next[] allows (by default: only when a stored principle or the user\'s quoted words support it, and name that basis).',
     '5. A requirement (specific to one project or feature) belongs in the plan or spec, not the store. Ask before writing there.',
     `6. Before ending a turn that cited a workshop or tested principle, run ${i.cli} checkpoint show --session ${i.session}. If data.due is true, paste data.text and ask with data.options.`,
     '7. You can ask the user only if the AskUserQuestion tool is in your tool list. Without it (claude -p, subagents, evals), pass --headless to gate. When data.halt is true, do not answer or decide the question yourself: your whole reply is the Principle check.',
@@ -33,8 +33,17 @@ export function renderPairsHeader(): string {
   return 'Between these principles:';
 }
 
-export function renderPairResolved(message: string, winner: string): string {
-  return `If both apply here: ${message}. Follow ${winner}, and paste that Resolved line in your reply.`;
+export interface PairResolvedInput {
+  a: string;
+  b: string;
+  message: string;
+  winner: string;
+  judgment: string[];
+}
+
+export function renderPairResolved(p: PairResolvedInput): string {
+  if (p.judgment.length === 0) return `If both apply here: ${p.message}. Follow ${p.winner}, and paste that Resolved line in your reply.`;
+  return `If both apply here: ${p.message}. Follow ${p.winner} only if: ${p.judgment.join('; ')}. If that doesn't hold here, treat it as unresolved: paste "Conflict: ${p.a} vs ${p.b}" and ask the user.`;
 }
 
 export function renderPairUnresolved(a: string, b: string): string {
@@ -65,8 +74,8 @@ export function renderStopConflictReason(a: string, b: string): string {
   return `The conflict between ${a} and ${b} is unresolved. Paste its Conflict line and ask the user (principles:resolve skill).`;
 }
 
-export function renderStopCheckpointReason(ids: string[], cli: string, tag: string, checkpointText: string, options: string[]): string {
-  return `You applied ${ids.join(', ')} this turn. End your reply with this principle checkpoint, pasted verbatim in a code block, then ask the user to choose: ${options.map((o) => `"${o}"`).join(', ')} (principles:checkpoint skill). If the user is not here to answer, still paste it and list the options.\n\n${checkpointText}`;
+export function renderStopCheckpointReason(ids: string[], cli: string, tag: string, checkpointId: string, checkpointText: string, options: string[]): string {
+  return `You applied ${ids.join(', ')} this turn. End your reply with this principle checkpoint, pasted verbatim in a code block, then ask the user to choose: ${options.map((o) => `"${o}"`).join(', ')} (principles:checkpoint skill). After their answer, run ${cli} checkpoint commit, correct or defer with --session ${tag} --checkpoint ${checkpointId}. If the user is not here to answer, still paste it and list the options.\n\n${checkpointText}`;
 }
 
 export const PRE_COMPACT_MAX_CHARS = 1000;

@@ -36,7 +36,7 @@ export interface GateMatch {
 export interface GateOutput {
   data: {
     action: 'route_requirement' | 'resolve' | 'apply_existing' | 'elicit' | 'none';
-    mode?: 'create' | 'revise';
+    mode?: 'create' | 'revise' | 'compare';
     target?: string;
     target_version?: number;
     ask_now?: boolean;
@@ -55,6 +55,12 @@ export interface GateOutput {
 
 const REJECTED_SIMILARITY = 0.5;
 const MAX_MATCHES = 3;
+
+function cardChoiceLines(config: Config): string[] {
+  const recommend = GATE_NEXT.recommend[getSetting(config, 'recommend.mode') as keyof typeof GATE_NEXT.recommend];
+  const confirm = GATE_NEXT.confirm[getSetting(config, 'confirm.mode') as keyof typeof GATE_NEXT.confirm];
+  return [recommend, confirm];
+}
 
 export function runGate(registry: Registry, config: Config, input: GateInput, paths?: Paths): GateOutput {
   if (input.kindGuess === 'requirement') {
@@ -105,26 +111,28 @@ export function runGate(registry: Registry, config: Config, input: GateInput, pa
     });
   const top = matches[0];
 
-  if (top !== undefined && (input.trigger === 'preference' || input.trigger === 'fork' || input.trigger === 'default_mismatch')) {
+  if (top !== undefined && (input.trigger === 'fork' || input.trigger === 'default_mismatch')) {
     return { data: { action: 'apply_existing', matches }, next: [GATE_NEXT.applyExisting] };
   }
 
-  const revise = top !== undefined && (input.trigger === 'correction' || input.trigger === 'boundary');
+  const compare = top !== undefined && (input.trigger === 'correction' || input.trigger === 'preference');
+  const revise = top !== undefined && input.trigger === 'boundary';
   const policy = String(getSetting(config, 'ask.policy'));
   const data: GateOutput['data'] = {
     action: 'elicit',
-    mode: revise ? 'revise' : 'create',
+    mode: compare ? 'compare' : revise ? 'revise' : 'create',
     matches,
     ask_now: policy === 'immediate' ? true : policy === 'reversibility' ? input.blocking === true : false,
   };
   let next: string[];
-  if (revise) {
+  if (top !== undefined && (compare || revise)) {
     const target = registry.get(top.id);
     data.target = top.id;
     data.target_version = target.version;
-    next = [GATE_NEXT.skill, GATE_NEXT.revise(top.id, target.version), GATE_NEXT.present, GATE_NEXT.recommend];
+    if (compare) next = GATE_NEXT.compare(top.cite, top.id, target.version);
+    else next = [GATE_NEXT.skill, GATE_NEXT.revise(top.id, target.version), GATE_NEXT.present, ...cardChoiceLines(config)];
   } else {
-    next = [GATE_NEXT.skill, GATE_NEXT.draft(input.session), GATE_NEXT.present, GATE_NEXT.recommend];
+    next = [GATE_NEXT.skill, GATE_NEXT.draft(input.session), GATE_NEXT.present, ...cardChoiceLines(config)];
   }
 
   const unattended = paths !== undefined && loadSession(paths, input.session)?.attended === false;

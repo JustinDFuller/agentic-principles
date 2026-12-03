@@ -21,11 +21,11 @@ Show the principle checkpoint and record the user's review. The CLI is `${CLAUDE
    If the AskUserQuestion tool isn't available, end with `data.text` and the options as numbered text, and do nothing else.
 
 3. **Act on the answer:**
-   - **`Looks right — save`:** run `principles checkpoint commit --session <S-tag> --approved`, adding `--promote <ids>` for the promotions they picked. Paste `data.message`.
+   - **`Looks right — save`:** run `principles checkpoint commit --session <S-tag> --checkpoint <data.checkpoint_id> --approved`, adding `--promote <ids>` for the promotions they picked. Paste `data.message`.
    - **`Something's wrong`:** ask which use was wrong. List the ids from `data.entries` as options, with a description of each.
-     - For each wrong one, run `principles checkpoint correct <id> --session <S-tag>` with the user's note on stdin, and paste `data.message`.
-     - Then run `principles checkpoint commit --session <S-tag> --approved --except <those ids>` for the rest. Ask first: "Save the other uses as confirmed?"
+     - For each wrong one, run `principles checkpoint correct <id> --session <S-tag> --checkpoint <data.checkpoint_id>` with the user's note on stdin, and paste `data.message`.
+     - Then run `principles checkpoint show --session <S-tag>` again. A corrected use is no longer pending, so the checkpoint id has changed. If `data.due` is true, ask "Save the other uses as confirmed?" and commit with the new `data.checkpoint_id`.
      - Follow `next[]`: ask what was wrong and revise the principle with the `principles:new` skill.
-   - **`Review later`:** run `principles checkpoint defer --session <S-tag>` and paste `data.message`.
+   - **`Review later`:** run `principles checkpoint defer --session <S-tag> --checkpoint <data.checkpoint_id>` and paste `data.message`.
 
 4. **Firmer versions.** If `data.firming_offers` is not empty and the principle was promoted to the level in the offer, offer a firmer wording as a Principle check (`principles:new` skill, using `principles principle revise <id> --expected-version <v> --firming`).

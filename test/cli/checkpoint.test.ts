@@ -3,6 +3,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { sessionTag } from '../../src/records/ids.ts';
+import { CHECKPOINT_MESSAGES } from '../../src/vocabulary/vocabulary.ts';
 import { Sandbox } from './harness.ts';
 
 const S1 = sessionTag('one');
@@ -29,6 +30,8 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.equal(r.status, 0, r.stdout);
     return r;
   };
+  const showData = (session: string) => sb.run(['checkpoint', 'show', '--session', session]).env.data;
+  const cp = (session: string): string => showData(session).checkpoint_id;
 
   it('journal record reads cited ids from stdin and reports what it recorded', () => {
     record(S1, t);
@@ -100,14 +103,14 @@ describe('journal, checkpoint and maturity (CLI)', () => {
 
   it('commit confirms uses once each, honours --except, and never duplicates ledger events', () => {
     record(S1, w, t);
-    const first = sb.run(['checkpoint', 'commit', '--session', S1, '--approved', '--except', t]);
+    const first = sb.run(['checkpoint', 'commit', '--session', S1, '--checkpoint', cp(S1), '--approved', '--except', t]);
     assert.equal(first.status, 0, first.stdout);
     assert.equal(first.env.data.confirmed, 1);
     assert.equal(first.env.data.message, 'Checkpoint saved: 1 uses confirmed');
     assert.deepEqual(sb.run(['checkpoint', 'show', '--session', S1]).env.data.entries.map((e: { id: string }) => e.id), [t]);
-    const second = sb.run(['checkpoint', 'commit', '--session', S1, '--approved']);
+    const second = sb.run(['checkpoint', 'commit', '--session', S1, '--checkpoint', cp(S1), '--approved']);
     assert.equal(second.env.data.confirmed, 1);
-    const again = sb.run(['checkpoint', 'commit', '--session', S1, '--approved']);
+    const again = sb.run(['checkpoint', 'commit', '--session', S1, '--checkpoint', cp(S1), '--approved']);
     assert.equal(again.env.data.confirmed, 0);
     assert.deepEqual(sb.ledger().map((e) => [e.id, e.outcome, e.session, e.mv]).sort(), [[t, 'confirmed', S1, 1], [w, 'confirmed', S1, 1]].sort());
   });
@@ -116,7 +119,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     record(S1, w);
     mkdirSync(join(sb.store, 'ledger'), { recursive: true });
     appendFileSync(join(sb.store, 'ledger', '2026-11.jsonl'), `${JSON.stringify({ at: '2026-11-29T11:00:00Z', session: S1, id: w, mv: 1, outcome: 'confirmed' })}\n`);
-    const r = sb.run(['checkpoint', 'commit', '--session', S1, '--approved']);
+    const r = sb.run(['checkpoint', 'commit', '--session', S1, '--checkpoint', cp(S1), '--approved']);
     assert.equal(r.env.data.confirmed, 1);
     assert.equal(sb.ledger().length, 1);
     assert.equal(sb.run(['show', w]).env.data.maturity.confirmed, 1);
@@ -128,16 +131,16 @@ describe('journal, checkpoint and maturity (CLI)', () => {
   it('three confirmed uses across checkpoints propose a promotion; commit --promote raises maturity', () => {
     for (const s of [S1, S2]) {
       record(s, w);
-      assert.equal(sb.run(['checkpoint', 'commit', '--session', s, '--approved']).env.data.promoted.length, 0);
+      assert.equal(sb.run(['checkpoint', 'commit', '--session', s, '--checkpoint', cp(s), '--approved']).env.data.promoted.length, 0);
     }
     assert.deepEqual(sb.run(['checkpoint', 'show', '--session', S3]).env.data.promotions, []);
     record(S3, w);
     const show = sb.run(['checkpoint', 'show', '--session', S3]);
-    assert.deepEqual(show.env.data.promotions, [{ id: w, from: 'workshop', to: 'tested', confirmed: 3, sessions: 3 }]);
-    assert.match(show.env.data.text, new RegExp(`  Ready to promote: ${w} — 3 confirmed uses → tested$`));
+    assert.deepEqual(show.env.data.promotions, [{ id: w, from: 'workshop', to: 'tested', confirmed: 3, sessions: 3, requires_save: true }]);
+    assert.match(show.env.data.text, new RegExp(`  Ready to promote: ${w} — 3 confirmed uses → tested, if you save this checkpoint$`));
     assert.deepEqual(show.env.data.firming_offers, []);
 
-    const c = sb.run(['checkpoint', 'commit', '--session', S3, '--approved', '--promote', w]);
+    const c = sb.run(['checkpoint', 'commit', '--session', S3, '--checkpoint', cp(S3), '--approved', '--promote', w]);
     assert.equal(c.status, 0, c.stdout);
     assert.deepEqual(c.env.data.promoted, [{ id: w, from: 'workshop', to: 'tested' }]);
     assert.equal(c.env.data.message, `Checkpoint saved: 1 uses confirmed; promoted ${w} to tested`);
@@ -163,7 +166,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
 
   it('--promote of an ineligible principle is E_INVALID and commits nothing', () => {
     record(S1, w);
-    const r = sb.run(['checkpoint', 'commit', '--session', S1, '--approved', '--promote', w]);
+    const r = sb.run(['checkpoint', 'commit', '--session', S1, '--checkpoint', cp(S1), '--approved', '--promote', w]);
     assert.equal(r.status, 2);
     assert.equal(r.env.errors[0]!.code, 'E_INVALID');
     assert.equal(sb.ledger().length, 0);
@@ -182,10 +185,10 @@ describe('journal, checkpoint and maturity (CLI)', () => {
 
   it('correct resets a tested principle to workshop, logs it, and asks what was wrong', () => {
     record(S1, t);
-    const r = sb.run(['checkpoint', 'correct', t, '--session', S1], 'That was too broad here.');
+    const r = sb.run(['checkpoint', 'correct', t, '--session', S1, '--checkpoint', cp(S1)], 'That was too broad here.');
     assert.equal(r.status, 0, r.stdout);
     assert.equal(r.env.data.message, `Noted: ${t} was wrong here; it is back to workshop`);
-    assert.deepEqual(r.env.next, [`Ask the user what was wrong, then run: principles principle revise ${t} --expected-version ${r.env.data.version}`]);
+    assert.deepEqual(r.env.next, [`Ask the user what was wrong, then run: principles principle revise ${t} --expected-version ${r.env.data.version}`, CHECKPOINT_MESSAGES.showAgain(S1)]);
     const shown = sb.run(['show', t]);
     assert.equal(shown.env.data.record.maturity, 'workshop');
     assert.equal(shown.env.data.version, r.env.data.version);
@@ -197,7 +200,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.equal(sb.run(['pending']).env.data.held_count, 0);
     assert.equal(shown.env.data.maturity.corrections, 1);
     record(S1, w);
-    const again = sb.run(['checkpoint', 'correct', w, '--session', S1]);
+    const again = sb.run(['checkpoint', 'correct', w, '--session', S1, '--checkpoint', cp(S1)]);
     assert.equal(again.env.data.message, `Noted: ${w} was wrong here`);
     assert.equal(sb.run(['show', w]).env.data.record.history.length, 1);
     assert.equal(sb.run(['show', w]).env.data.maturity.corrections, 1);
@@ -205,7 +208,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
 
   it('defer changes nothing', () => {
     record(S1, w);
-    const r = sb.run(['checkpoint', 'defer', '--session', S1]);
+    const r = sb.run(['checkpoint', 'defer', '--session', S1, '--checkpoint', cp(S1)]);
     assert.equal(r.env.data.message, 'Kept for later review');
     const shown = sb.run(['checkpoint', 'show', '--session', S1]).env.data;
     assert.deepEqual([shown.entries.length, shown.due], [1, true]);
@@ -229,7 +232,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.equal(show.env.data.entries.length, 3);
     assert.match(show.env.data.text, /^Principle checkpoint — since your last review\n/);
     assert.match(show.env.data.text, /\n  Held from earlier sessions: 2 entries$/);
-    const c = sb.run(['checkpoint', 'commit', '--session', S2, '--approved']);
+    const c = sb.run(['checkpoint', 'commit', '--session', S2, '--checkpoint', cp(S2), '--approved']);
     assert.equal(c.env.data.confirmed, 3);
     assert.equal(sb.run(['pending']).env.data.held_count, 0);
     assert.equal(sb.run(['pending']).env.data.text, 'Pending: 0 held checkpoint entries; 1 open drafts');
@@ -268,5 +271,81 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     const r = record(S1, w);
     assert.equal(r.env.data.auto_logged, 0);
     assert.equal(sb.run(['checkpoint', 'show', '--session', S1]).env.data.due, true);
+  });
+
+  it('checkpoint show names the checkpoint by a 12-character id that follows the pending set', () => {
+    record(S1, w);
+    const before = cp(S1);
+    assert.match(before, /^[0-9a-f]{12}$/);
+    assert.equal(cp(S1), before);
+    record(S1, t);
+    assert.notEqual(cp(S1), before);
+  });
+
+  it('commit and defer need the id that was shown, and refuse one that went stale', () => {
+    record(S1, w);
+    const stale = cp(S1);
+    record(S1, t);
+    const missing = sb.run(['checkpoint', 'commit', '--session', S1, '--approved']);
+    assert.equal(missing.env.errors[0]!.code, 'E_USAGE');
+    const c = sb.run(['checkpoint', 'commit', '--session', S1, '--checkpoint', stale, '--approved']);
+    assert.equal(c.status, 4, c.stdout);
+    assert.equal(c.env.errors[0]!.code, 'E_VERSION_CONFLICT');
+    assert.equal(c.env.errors[0]!.message, 'The checkpoint changed since it was shown');
+    assert.equal(c.env.errors[0]!.hint, 'Run principles checkpoint show again and ask the user about the new one');
+    assert.equal(sb.ledger().length, 0);
+    assert.equal(sb.run(['checkpoint', 'defer', '--session', S1]).env.errors[0]!.code, 'E_USAGE');
+    assert.equal(sb.run(['checkpoint', 'defer', '--session', S1, '--checkpoint', stale]).env.errors[0]!.code, 'E_VERSION_CONFLICT');
+    assert.equal(sb.run(['checkpoint', 'defer', '--session', S1, '--checkpoint', cp(S1)]).env.ok, true);
+  });
+
+  it('--except must name principles of this checkpoint', () => {
+    record(S1, w);
+    const r = sb.run(['checkpoint', 'commit', '--session', S1, '--checkpoint', cp(S1), '--approved', '--except', t]);
+    assert.equal(r.status, 2, r.stdout);
+    assert.equal(r.env.errors[0]!.code, 'E_INVALID');
+    assert.match(r.env.errors[0]!.message, new RegExp(t));
+    assert.equal(sb.ledger().length, 0);
+  });
+
+  it('correct refuses a principle outside the checkpoint, and writes to the session that recorded the use', () => {
+    record(S1, w);
+    assert.equal(sb.run(['checkpoint', 'session-end', '--session', S1]).status, 0);
+    record(S2, t);
+    const other = sb.commitPrinciple('Prefer clear names.');
+    const outside = sb.run(['checkpoint', 'correct', other, '--session', S2, '--checkpoint', cp(S2)]);
+    assert.equal(outside.env.errors[0]!.code, 'E_NOT_FOUND');
+    assert.equal(outside.env.errors[0]!.message, `${other} is not in this checkpoint`);
+    assert.equal(sb.ledger().length, 0);
+    const ok = sb.run(['checkpoint', 'correct', w, '--session', S2, '--checkpoint', cp(S2)], 'wrong here');
+    assert.equal(ok.status, 0, ok.stdout);
+    assert.deepEqual(sb.ledger().map((e) => [e.id, e.outcome, e.session, e.mv]), [[w, 'corrected', S1, 1]]);
+    assert.deepEqual(sb.run(['checkpoint', 'show', '--session', S1]).env.data.entries, []);
+    assert.deepEqual(sb.run(['pending']).env.data.held_ids, [t]);
+  });
+
+  it('a promotion alone makes the checkpoint due, under a header that says so', () => {
+    for (const s of [S1, S2, S3]) {
+      record(s, w);
+      assert.equal(sb.run(['checkpoint', 'commit', '--session', s, '--checkpoint', cp(s), '--approved']).status, 0);
+    }
+    const r = showData(S1);
+    assert.deepEqual([r.entries.length, r.due], [0, true]);
+    assert.deepEqual(r.promotions, [{ id: w, from: 'workshop', to: 'tested', confirmed: 3, sessions: 3 }]);
+    assert.equal(r.text, `Principle checkpoint — promotions ready\n  Ready to promote: ${w} — 3 confirmed uses → tested`);
+    const c = sb.run(['checkpoint', 'commit', '--session', S1, '--checkpoint', r.checkpoint_id, '--approved', '--promote', w]);
+    assert.equal(c.status, 0, c.stdout);
+    const after = showData(S1);
+    assert.deepEqual([after.due, after.text], [false, 'Principle checkpoint — nothing to review']);
+  });
+
+  it('checkpoint.review=session_end: deferred uses are not due, and session end holds them', () => {
+    sb.run(['settings', 'set', 'checkpoint.review', 'session_end']);
+    const r = record(S1, w);
+    assert.equal(r.env.data.recorded[0].review, 'deferred');
+    const shown = showData(S1);
+    assert.deepEqual([shown.entries.length, shown.due], [0, false]);
+    sb.run(['checkpoint', 'session-end', '--session', S1]);
+    assert.deepEqual(sb.run(['pending']).env.data.held_ids, [w]);
   });
 });

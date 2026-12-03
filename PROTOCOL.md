@@ -19,7 +19,7 @@ The protocol says **how** to find, ask about, record and apply the user's princi
 1. **The store changes only through `principles commit … --approved`.** Run it only after the user picked that exact card. Never edit store files by hand.
 2. **Paste CLI-rendered text verbatim:** cards, `message`, `cite`, the checkpoint. Don't paraphrase a principle's statement.
 3. **Follow `next[]`.** Every CLI response lists the exact next steps. When `ok` is false, read `errors[0].code` and `errors[0].hint`, fix the input, and retry once. If it still fails, tell the user the error.
-4. **Recommend only with a basis.** In a principle question, mark an option "(Recommended)" only when a stored principle or the user's quoted words support it, and name that basis. Otherwise present the options neutrally.
+4. **Recommend the way the gate says.** In a principle question, mark an option "(Recommended)" only as the gate's `next[]` allows. Under the default setting, that means only when a stored principle or the user's quoted words support it, and you name that basis.
 5. **Start soft.** New principles use `should` or `prefer`, with hedged wording, even when the user said "always" or "never". Keep the user's exact words as a quote. `principles` rejects firmer drafts (`E_FIRM_TOO_EARLY`) unless the user explicitly wants firmness now. In that case pass `--firm-reason` with their reason.
 6. **Ask before writing anywhere else.** That includes a plan, spec or config file, or a user file such as `CLAUDE.md`.
 
@@ -52,7 +52,7 @@ When a hook adds `Possible correction or preference: …` to the context, treat 
    You can ask the user only if a question tool (in Claude Code, AskUserQuestion) is in your tool list. Without one (a non-interactive run such as `claude -p`, a subagent, an eval), pass `--headless`.
 3. **Act on `data.action`:**
    - `apply_existing`: put `data.matches[0].cite` in your reply where you apply it, and follow the principle.
-   - `elicit`: do §5. With `data.mode: revise`, revise `data.target` instead of drafting a new principle.
+   - `elicit`: do §5. With `data.mode: compare`, first compare the user's words with `data.matches[0].cite`: if they agree, cite it as shown and record nothing new; if they differ, this is a revision, so do §5 with `data.target`. With `data.mode: revise`, revise `data.target` instead of drafting a new principle.
    - `resolve`: do §6 with `data.resolve`.
    - `route_requirement`: say it looks like a requirement for this project. Offer to add it to the active plan or spec, and write it only if they agree. Then ask once why they want it. If the answer is a general belief, gate again with `--trigger preference`.
    - `none`: carry on. If `data.reason` is `rejected before`, don't propose that candidate again.
@@ -118,9 +118,9 @@ When a hook adds `Possible correction or preference: …` to the context, treat 
 
 - **Cite.** Whenever you apply a principle, cite it with the exact `cite` string: `Applying P-…: "…"` for a workshop principle, `[P-…]` otherwise. The harness records citations in the session journal.
 - **Checkpoint.** Before ending a turn in which you cited a workshop or tested principle, run `principles checkpoint show --session <S-tag>`. If `data.due` is true, paste `data.text` and ask with `data.options`:
-  - "Looks right — save": `principles checkpoint commit --session <S-tag> --approved`. Add `--promote <ids>` only for promotions the user accepted.
-  - "Something's wrong": ask which use was wrong, then `principles checkpoint correct <id> --session <S-tag>` and follow `next`.
-  - "Review later": `principles checkpoint defer --session <S-tag>`.
+  - "Looks right — save": `principles checkpoint commit --session <S-tag> --checkpoint <data.checkpoint_id> --approved`. Add `--promote <ids>` only for promotions the user accepted.
+  - "Something's wrong": ask which use was wrong, then `principles checkpoint correct <id> --session <S-tag> --checkpoint <data.checkpoint_id>` and follow `next`.
+  - "Review later": `principles checkpoint defer --session <S-tag> --checkpoint <data.checkpoint_id>`.
 - **Promotion.** When the checkpoint says `Ready to promote`, ask whether to promote. When it says `Firmer version available`, offer a firmer wording as a principle check (`principles principle revise <id> --firming`).
 
 ## 8. Without a user

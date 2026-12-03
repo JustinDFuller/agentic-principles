@@ -4,12 +4,14 @@ import { attendedFromEnv, beginTurn, loadSession, startSession } from '../../ses
 import { getSetting } from '../../settings/settings.ts';
 import { selectRelevant } from '../../cli/commands/retrieve.ts';
 import { hookJson, isInitialized, type HookCtx } from './common.ts';
+import { PrinciplesError } from '../../foundation/errors.ts';
 
 export function prompt({ input, paths, tag }: HookCtx): string | undefined {
+  if (typeof input.prompt !== 'string') throw new PrinciplesError('E_USAGE', 'hook input has no prompt string');
   if (!isInitialized(paths)) return undefined;
   if (loadSession(paths, tag) === null) startSession(paths, tag, 'startup', attendedFromEnv(process.env));
   beginTurn(paths, tag);
-  const text = typeof input.prompt === 'string' ? input.prompt : '';
+  const text = input.prompt;
   if (text.trim().startsWith('/')) return undefined;
 
   const store = openStore(paths);

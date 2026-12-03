@@ -197,9 +197,14 @@ export function renderRelationLine(r: YamlMap): string {
   const to = str(map(r.to).id);
   const type = str(r.type);
   const when = map(r.when);
+  const anyTags = list(when.tags_any).map((t) => `#${String(t)}`);
+  const allTags = list(when.tags_all).map((t) => `#${String(t)}`);
+  const projects = list(when.projects).map((p) => String(p));
   const cond = [
-    ...list(when.tags_any).map((t) => `#${String(t)}`),
-    ...(str(when.note) !== '' ? [str(when.note)] : []),
+    ...(anyTags.length > 0 ? [`${anyTags.join(' ')} (any)`] : []),
+    ...(allTags.length > 0 ? [`all of ${allTags.join(' ')}`] : []),
+    ...(projects.length > 0 ? [`in projects ${projects.join(', ')}`] : []),
+    ...(str(when.note) !== '' ? [`note: ${str(when.note)}`] : []),
   ];
   const condition = cond.length > 0 ? ` when ${cond.join(', ')}` : '';
   const label = str(r.id) !== '' ? str(r.id) : 'New relation';
@@ -238,6 +243,8 @@ export const MESSAGES = {
   merged: (id: string, into: string) => `Merged ${id} into ${into}`,
   indexHeader: (count: number) => `Principles index (${count}):`,
   indexMore: (n: number) => `… ${n} more; run: principles search "<words>"`,
+  staleRelation: (rule: string, principle: string) => `rule ${rule} was recorded before ${principle} changed meaning`,
+  staleSuffix: (principle: string) => ` (stale: recorded before ${principle} changed)`,
   hookStopped: (event: string, e: unknown): string => {
     const message = e instanceof Error ? e.message : String(e);
     const hint = e instanceof PrinciplesError && e.hint !== undefined ? ` (${e.hint})` : '';
@@ -291,27 +298,24 @@ export interface CheckpointView {
   entries: Array<{ id: string; maturity: string; statement: string; where?: string }>;
   sinceLastReview: boolean;
   autoLogged: number;
-  promotions: Array<{ id: string; confirmed: number; to: string }>;
+  promotions: Array<{ id: string; confirmed: number; to: string; requiresSave: boolean }>;
   firmingOffers: string[];
   heldFromEarlierSessions: number;
 }
 
 export function renderCheckpoint(v: CheckpointView): string {
-  if (v.entries.length === 0 && v.autoLogged === 0 && v.promotions.length === 0 && v.heldFromEarlierSessions === 0) {
-    return `${MARKERS.checkpoint} — nothing to review`;
-  }
   const lines: string[] = [];
-  if (v.entries.length === 0) lines.push(`${MARKERS.checkpoint} — nothing to review`);
-  else {
+  if (v.entries.length > 0) {
     lines.push(`${MARKERS.checkpoint} — ${v.sinceLastReview ? 'since your last review' : 'this turn'}`);
     for (const e of v.entries) {
       lines.push(`  Applied  ${e.id}  (${e.maturity})`);
       lines.push(quoted(e.statement, '    '));
       if (e.where !== undefined && e.where !== '') lines.push(`    ${wrap(`where: ${e.where}`, WIDTH - 4, ' '.repeat(10)).join('\n')}`);
     }
-  }
+  } else if (v.promotions.length > 0) lines.push(`${MARKERS.checkpoint} — promotions ready`);
+  else lines.push(`${MARKERS.checkpoint} — nothing to review`);
   if (v.autoLogged > 0) lines.push(`  Auto-logged: ${v.autoLogged} uses of stable principles`);
-  for (const p of v.promotions) lines.push(`  Ready to promote: ${p.id} — ${p.confirmed} confirmed uses → ${p.to}`);
+  for (const p of v.promotions) lines.push(`  Ready to promote: ${p.id} — ${p.confirmed} confirmed uses → ${p.to}${p.requiresSave ? ', if you save this checkpoint' : ''}`);
   for (const id of v.firmingOffers) lines.push(`  Firmer version available: ${id} — offer firmer wording when it becomes stable`);
   if (v.heldFromEarlierSessions > 0) lines.push(`  Held from earlier sessions: ${v.heldFromEarlierSessions} entries`);
   return lines.join('\n');
@@ -326,7 +330,17 @@ export const CHECKPOINT_MESSAGES = {
   correctionSummary: (note: string | undefined) => `correction: ${note !== undefined && note !== '' ? note : 'user said this use was wrong'}`,
   promotionSummary: (from: string, to: string, uses: number, sessions: number) => `${from} → ${to} (${uses} confirmed uses, ${sessions} sessions)`,
   askWhatWasWrong: (id: string, version: number) => `Ask the user what was wrong, then run: principles principle revise ${id} --expected-version ${version}`,
+  showAgain: (tag: string) =>
+    `Run principles checkpoint show --session ${tag} again before saving the rest: the corrected use is no longer pending, so the checkpoint id has changed`,
   pending: (held: number, drafts: number) => `Pending: ${held} held checkpoint entries; ${drafts} open drafts`,
+} as const;
+
+export const CHECKPOINT_NEXT = {
+  show: (tag: string, id: string): string[] => [
+    'Paste data.text to the user, then ask with the options in data.options',
+    `On "Looks right — save" run: principles checkpoint commit --session ${tag} --checkpoint ${id} --approved`,
+  ],
+  nothing: ['Nothing to review; do not mention the checkpoint'],
 } as const;
 
 export const CUE_PHRASES = [
@@ -364,6 +378,7 @@ export const CONFLICT_REASONS = {
   asked_by: (metaId: string) => `meta-principle ${metaId} asks you to decide`,
   meta_disagreement: 'meta-principles disagree',
   tension: 'you decide these case by case (tension); earlier cases are listed',
+  stale_rule: (rule: string, principle: string) => `${MESSAGES.staleRelation(rule, principle)}; ask whether it still applies`,
 } as const;
 
 export const CONFLICT_NEXT = (a: string, b: string): string[] => [
@@ -377,11 +392,25 @@ export const GATE_NEXT = {
     'Offer to add it to the active plan or spec, and write it only if they agree (P-B)',
     'Then ask once why they want it; if the answer is a general belief, run principles gate again with --trigger preference',
   ],
+  compare: (cite: string, target: string, version: number): string[] => [
+    `Compare the user's words with ${cite}.`,
+    'If they agree, cite it as shown and record nothing new.',
+    `If they differ, this is a revision: use the Skill tool to run principles:new with principles principle revise ${target} --expected-version ${version}.`,
+  ],
   draft: (session: string) => `Draft it: principles principle draft --session ${session}`,
   revise: (target: string, version: number) => `Draft it: principles principle revise ${target} --expected-version ${version}`,
   present:
     'Present data.card as a Principle check with options: the hypothesis, an alternative, a narrower version, "It\'s a requirement for this project", "Just this case"',
-  recommend: 'Mark an option (Recommended) only if a principle or quoted evidence supports it, and cite it (R9)',
+  recommend: {
+    cited_only: 'Mark an option (Recommended) only if a principle or quoted evidence supports it, and cite it (R9)',
+    labeled:
+      'You may mark one option (Recommended) from your own judgment, but label it "(Recommended, model default)" unless a principle or quoted evidence supports it, in which case cite that',
+    free: 'You may mark one option (Recommended)',
+  },
+  confirm: {
+    single_step: 'When the user picks a card, that approves its wording: commit it',
+    two_step: 'After the user picks a card, show it once more and ask "Save this exact wording?" (Yes / Change it) before committing',
+  },
   skill: 'Use the Skill tool now to run the principles:new skill, and follow its steps',
   halt: 'No one can answer you here: do not answer, decide or recommend on this question yourself. Draft the cards (next step), then make your whole reply the Principle check: the situation, each draft\'s data.card pasted verbatim in a code block, and numbered options. Stop there.',
   askAtEnd:

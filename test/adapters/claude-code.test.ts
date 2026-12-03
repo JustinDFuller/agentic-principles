@@ -20,7 +20,7 @@ describe('claude-code hooks', () => {
 
   const hook = (event: string, input: unknown, extraEnv: Record<string, string> = {}) => {
     const r = spawnSync(process.execPath, [LAUNCHER, 'hook', event, '--harness', 'claude-code'], {
-      input: typeof input === 'string' ? input : JSON.stringify(input),
+      input: typeof input === 'string' || Buffer.isBuffer(input) ? input : JSON.stringify(input),
       encoding: 'utf8',
       env: {
         PATH: process.env.PATH ?? '',
@@ -188,14 +188,43 @@ describe('claude-code hooks', () => {
         assert.ok(!ctxOf(hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' })).includes('Between these principles'));
       });
 
-      it('a principle injected earlier this session still pairs', () => {
+      it('a principle injected earlier this session still pairs, and an unchanged pair line is not repeated', () => {
         const a = setup();
         const b = second();
         start();
-        sb.run(['relevant', '--session', TAG, '--top-k', '1'], 'Should I delete this dead code?');
+        const first = sb.run(['relevant', '--session', TAG, '--top-k', '1'], 'Should I delete this dead code?');
+        assert.ok(first.env.data.text.includes('Between these principles:'));
+        assert.ok(first.env.data.text.includes(a) && first.env.data.text.includes(b));
         const ctx = ctxOf(hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' }));
-        assert.ok(ctx.includes('Between these principles:'));
-        assert.ok(ctx.includes(a) && ctx.includes(b));
+        assert.ok(!ctx.includes('Between these principles:'));
+      });
+
+      it('a pair resolved with judgment notes says to follow the winner only if they hold', () => {
+        const a = setup();
+        const b = second();
+        const rel = sb.run(['relation', 'draft'], `type: precedes\nfrom: ${a}\nto: ${b}\nrationale: Removal wins.\nwhen:\n  note: the flags have no callers\n`);
+        sb.run(['commit', rel.env.data.token, '--approved']);
+        start();
+        const ctx = ctxOf(hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' }));
+        assert.match(
+          ctx,
+          new RegExp(`If both apply here: Resolved: ${a} over ${b} \\(via R-[0-9A-Z]{7}\\)\\. Follow ${a} only if: the flags have no callers\\. If that doesn't hold here, treat it as unresolved: paste "Conflict: (${a} vs ${b}|${b} vs ${a})" and ask the user\\.`),
+        );
+      });
+
+      it('pair lines are recomputed each prompt and repeated only when they change', () => {
+        sb.init();
+        const a = sb.commitPrinciple('Prefer small refactoring steps.', '  keywords:\n    - refactoring\n');
+        const b = sb.commitPrinciple('Prefer behavior-preserving refactoring over rewrites.', '  keywords:\n    - refactoring\n  tags:\n    - emergency\n');
+        const rel = sb.run(['relation', 'draft'], `type: precedes\nfrom: ${a}\nto: ${b}\nrationale: Small steps win in an emergency.\nwhen:\n  tags_any:\n    - emergency\n`);
+        sb.run(['commit', rel.env.data.token, '--approved']);
+        start();
+        const first = ctxOf(hook('prompt', { session_id: SID, prompt: 'refactoring' }));
+        assert.match(first, /Conflict: P-[0-9A-Z]{7} vs P-[0-9A-Z]{7}/);
+        assert.ok(first.includes(a) && first.includes(b));
+        const second = ctxOf(hook('prompt', { session_id: SID, prompt: 'refactoring emergency' }));
+        assert.ok(second.includes(`Resolved: ${a} over ${b}`));
+        assert.equal(hook('prompt', { session_id: SID, prompt: 'refactoring emergency' }).stdout, '');
       });
     });
 
@@ -265,12 +294,45 @@ describe('claude-code hooks', () => {
       assert.ok(r.json.reason.includes('Principle checkpoint — this turn'));
     });
 
+    it('a reply that only mentions the checkpoint, or lacks a needed id, still blocks', () => {
+      const id = setup();
+      assert.equal(stop(`Applying ${id}: "${STATEMENT}"`).json.decision, 'block');
+      assert.equal(stop('Principle checkpoint is skipped').json.decision, 'block');
+      assert.equal(stop(`Principle checkpoint — this turn\n  Applied  ${id}  (workshop)`).stdout, '');
+    });
+
     it('acting on the checkpoint this turn does not block', () => {
       const id = setup();
       stop(`Applying ${id}: "${STATEMENT}"`);
-      assert.equal(sb.run(['checkpoint', 'show', '--session', TAG]).env.ok, true);
-      assert.equal(sb.run(['checkpoint', 'defer', '--session', TAG]).env.ok, true);
+      const shown = sb.run(['checkpoint', 'show', '--session', TAG]);
+      assert.equal(shown.env.ok, true);
+      assert.equal(sb.run(['checkpoint', 'defer', '--session', TAG, '--checkpoint', shown.env.data.checkpoint_id]).env.ok, true);
       assert.equal(stop(`Applying ${id}: "${STATEMENT}"`).stdout, '');
+    });
+  });
+
+  describe('hook input invariants', () => {
+    it('stdin that is not valid UTF-8 is named, not decoded with replacement characters', () => {
+      setup();
+      const r = hook('prompt', Buffer.from([0x7b, 0x22, 0x73, 0xff, 0x22, 0x7d]));
+      assert.equal(r.status, 0);
+      assert.equal(r.json.systemMessage, 'agentic-principles: the prompt hook stopped: hook input is not valid UTF-8');
+      assert.equal(r.stdout.split('\n').filter((l) => l !== '').length, 1);
+    });
+
+    it('a prompt event without a prompt string is named', () => {
+      setup();
+      const r = hook('prompt', { session_id: SID, prompt: ['not', 'text'] });
+      assert.equal(r.status, 0);
+      assert.equal(r.json.systemMessage, 'agentic-principles: the prompt hook stopped: hook input has no prompt string');
+      assert.equal(hook('prompt', { session_id: SID }).json.systemMessage, 'agentic-principles: the prompt hook stopped: hook input has no prompt string');
+    });
+
+    it('a stop event without last_assistant_message is named', () => {
+      setup();
+      const r = hook('stop', { session_id: SID, stop_hook_active: false, last_assistant_message: 42 });
+      assert.equal(r.status, 0);
+      assert.equal(r.json.systemMessage, 'agentic-principles: the stop hook stopped: hook input has no last_assistant_message string');
     });
   });
 
@@ -281,6 +343,16 @@ describe('claude-code hooks', () => {
       const r = hook('pre-compact', { session_id: SID, trigger: 'auto' });
       assert.ok(r.stdout.includes(TAG) && r.stdout.includes(id));
       assert.ok(r.stdout.length <= 1000);
+    });
+
+    it('session_end review: the stop hook does not block, and session end holds the uses', () => {
+      const id = setup();
+      assert.equal(sb.run(['settings', 'set', 'checkpoint.review', 'session_end']).status, 0);
+      const r = hook('stop', { session_id: SID, stop_hook_active: false, last_assistant_message: `Applying ${id}: "${STATEMENT}"` });
+      assert.equal(r.stdout, '');
+      assert.deepEqual(sb.run(['checkpoint', 'show', '--session', TAG]).env.data.due, false);
+      hook('session-end', { session_id: SID, reason: 'other' });
+      assert.deepEqual(sb.run(['pending']).env.data.held_ids, [id]);
     });
 
     it('session-end with hold leaves the entries pending', () => {

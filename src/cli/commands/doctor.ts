@@ -3,6 +3,8 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { DIRS, FilesBackend, SOURCE_FILE } from '../../store/backends/files.ts';
 import { loadConfig, openRegistry, resolvePaths, sourceConfigs, type Config } from '../../store/config.ts';
 import { checkStoreInvariants, type ViolationCode } from '../../store/invariants.ts';
+import { staleRelations } from '../../conflicts/stale.ts';
+import { MESSAGES } from '../../vocabulary/vocabulary.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { recordKindOfId, type RecordKind } from '../../records/ids.ts';
 import { unknownTopLevelKeys, validate } from '../../records/schema.ts';
@@ -143,10 +145,19 @@ export function doctor(args: string[]): CommandResult {
   const remaining = issues.filter((i) => !fixedKeys.has(`${i.source}\t${i.locator}\t${i.code}`));
   const reported = (v: { code: ViolationCode; source: string; locator?: string }): boolean =>
     remaining.some((i) => i.severity === 'error' && i.source === v.source && i.locator === v.locator && SCAN_CODES[v.code].includes(i.code));
-  const invariantIssues: Issue[] = checkStoreInvariants(openRegistry(config))
+  const registry = openRegistry(config);
+  const invariantIssues: Issue[] = checkStoreInvariants(registry)
     .filter((v) => !reported(v))
     .map((v) => ({ severity: 'error', code: v.code, source: v.source, locator: v.locator ?? v.id ?? '', message: v.message, fixable: false }));
-  const allIssues = [...issues, ...invariantIssues];
+  const staleIssues: Issue[] = staleRelations(registry).map((r) => ({
+    severity: 'warning',
+    code: 'STALE_RELATION',
+    source: r.source,
+    locator: r.id,
+    message: MESSAGES.staleRelation(r.id, r.endpoints[0]!.id),
+    fixable: false,
+  }));
+  const allIssues = [...issues, ...invariantIssues, ...staleIssues];
   const outstanding = [...remaining, ...invariantIssues];
   const healthy = outstanding.every((i) => i.severity !== 'error');
   const next: string[] = [];

@@ -8,6 +8,7 @@ import type { YamlMap } from '../../foundation/yaml.ts';
 import { asList, asMap, openStore, parseCmd, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { renderCard } from '../records.ts';
+import { staleEndpoints } from '../../conflicts/stale.ts';
 
 const SUMMARY_FIELDS = ['id', 'kind', 'principle_kind', 'status', 'strength', 'maturity', 'statement', 'term', 'type', 'from', 'to', 'situation', 'outcome', 'source', 'warnings'];
 
@@ -93,7 +94,10 @@ export function show(args: string[]): CommandResult {
     data.relations = registry
       .list('relation')
       .filter((r) => r.entity.status === 'active' && (asMap(r.entity.from)?.id === id || asMap(r.entity.to)?.id === id))
-      .map((r) => ({ id: r.entity.id, line: renderRelationLine(r.entity) }));
+      .map((r) => ({
+        id: r.entity.id,
+        line: renderRelationLine(r.entity) + staleEndpoints(registry, r.entity).map((end) => MESSAGES.staleSuffix(end.id)).join(''),
+      }));
   }
   if (withs.includes('terms')) {
     data.terms = asList(rec.entity.terms).flatMap((t) => (typeof t === 'string' ? [registry.get(t).entity] : []));

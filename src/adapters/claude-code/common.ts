@@ -2,6 +2,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { resolvePaths, type Paths } from '../../store/config.ts';
 import { sessionTag } from '../../records/ids.ts';
+import { PrinciplesError } from '../../foundation/errors.ts';
 
 export interface HookInput {
   session_id?: string;
@@ -12,6 +13,14 @@ export interface HookInput {
   trigger?: string;
   reason?: string;
   [k: string]: unknown;
+}
+
+export function decodeHookStdin(bytes: Buffer): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw new PrinciplesError('E_USAGE', 'hook input is not valid UTF-8');
+  }
 }
 
 export function parseHookInput(raw: string): HookInput {

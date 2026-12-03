@@ -1,9 +1,9 @@
-import { buildCheckpoint, commitCheckpoint, correctUse, endSession } from '../../checkpoints/checkpoint.ts';
+import { assertCheckpoint, buildCheckpoint, commitCheckpoint, correctUse, endSession } from '../../checkpoints/checkpoint.ts';
 import { openDrafts } from '../../drafts/drafts.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { pendingEntries } from '../../checkpoints/journal.ts';
 import { markCheckpointAction } from '../../sessions/sessions.ts';
-import { CHECKPOINT_MESSAGES } from '../../vocabulary/vocabulary.ts';
+import { CHECKPOINT_MESSAGES, CHECKPOINT_NEXT } from '../../vocabulary/vocabulary.ts';
 import { flag, idList, openStore, parseCmd, readStdin, requireSession, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
 import { summaryOf } from '../common.ts';
@@ -19,15 +19,13 @@ export function checkpointShow(args: string[]): CommandResult {
   const data = buildCheckpoint(openStore(), tag);
   return {
     data: { ...data },
-    next: data.due
-      ? ['Paste data.text to the user, then ask with the options in data.options', 'On "Looks right — save" run: principles checkpoint commit --session ' + tag + ' --approved']
-      : ['Nothing to review; do not mention the checkpoint'],
+    next: data.due ? [...CHECKPOINT_NEXT.show(tag, data.checkpoint_id)] : [...CHECKPOINT_NEXT.nothing],
   };
 }
 
 export const checkpointCommitSpec: CommandSpec = {
-  usage: 'checkpoint commit --session S-… --approved [--promote P-…,P-…] [--except P-…,P-…]',
-  options: { session: { type: 'string' }, approved: { type: 'boolean' }, promote: { type: 'string' }, except: { type: 'string' } },
+  usage: 'checkpoint commit --session S-… --checkpoint <id> --approved [--promote P-…,P-…] [--except P-…,P-…]',
+  options: { session: { type: 'string' }, checkpoint: { type: 'string' }, approved: { type: 'boolean' }, promote: { type: 'string' }, except: { type: 'string' } },
 };
 
 export function checkpointCommit(args: string[]): CommandResult {
@@ -39,14 +37,18 @@ export function checkpointCommit(args: string[]): CommandResult {
     });
   }
   const store = openStore();
-  const r = commitCheckpoint(store, tag, { promote: idList(str(values, 'promote'), '--promote'), except: idList(str(values, 'except'), '--except') });
+  const r = commitCheckpoint(store, tag, {
+    promote: idList(str(values, 'promote'), '--promote'),
+    except: idList(str(values, 'except'), '--except'),
+    checkpoint: str(values, 'checkpoint'),
+  });
   markCheckpointAction(store.paths, tag);
   return { data: { ...r }, next: ['Paste data.message to the user verbatim'] };
 }
 
 export const checkpointCorrectSpec: CommandSpec = {
-  usage: 'checkpoint correct <id> --session S-…',
-  options: { session: { type: 'string' } },
+  usage: 'checkpoint correct <id> --session S-… --checkpoint <id>',
+  options: { session: { type: 'string' }, checkpoint: { type: 'string' } },
 };
 
 export function checkpointCorrect(args: string[]): CommandResult {
@@ -54,20 +56,22 @@ export function checkpointCorrect(args: string[]): CommandResult {
   const tag = requireSession(str(values, 'session'));
   const note = readStdin().trim();
   const store = openStore();
-  const r = correctUse(store, tag, positionals[0]!, note === '' ? undefined : note);
+  const r = correctUse(store, tag, positionals[0]!, note === '' ? undefined : note, str(values, 'checkpoint'));
   markCheckpointAction(store.paths, tag);
   return { data: { id: r.id, reset: r.reset, version: r.version, message: r.message }, next: r.next };
 }
 
 export const checkpointDeferSpec: CommandSpec = {
-  usage: 'checkpoint defer --session S-…',
-  options: { session: { type: 'string' } },
+  usage: 'checkpoint defer --session S-… --checkpoint <id>',
+  options: { session: { type: 'string' }, checkpoint: { type: 'string' } },
 };
 
 export function checkpointDefer(args: string[]): CommandResult {
   const { values } = parseCmd(args, checkpointDeferSpec);
   const tag = requireSession(str(values, 'session'));
-  markCheckpointAction(openStore().paths, tag);
+  const { paths } = openStore();
+  assertCheckpoint(paths, tag, str(values, 'checkpoint'));
+  markCheckpointAction(paths, tag);
   return { data: { message: CHECKPOINT_MESSAGES.deferred } };
 }
 

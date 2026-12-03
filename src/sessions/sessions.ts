@@ -23,6 +23,7 @@ export interface Session {
   last_checkpoint_shown_at?: string;
   last_checkpoint_action_at?: string;
   conflicts?: ConflictEntry[];
+  pairs?: Record<string, string>;
   attended?: boolean;
 }
 
@@ -86,6 +87,11 @@ export function markCheckpointAction(paths: Paths, tag: string): Session {
 }
 
 const samePair = (c: Pick<ConflictEntry, 'a' | 'b'>, a: string, b: string): boolean => (c.a === a && c.b === b) || (c.a === b && c.b === a);
+
+export function markPairLines(paths: Paths, tag: string, lines: Record<string, string>): Session {
+  const s = ensureSession(paths, tag);
+  return save(paths, { ...s, pairs: { ...(s.pairs ?? {}), ...lines } });
+}
 
 export function recordConflict(paths: Paths, tag: string, a: string, b: string): Session {
   const s = ensureSession(paths, tag);

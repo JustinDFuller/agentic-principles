@@ -1,5 +1,5 @@
 import { PrinciplesError } from '../../foundation/errors.ts';
-import { ensureSession, markInjected } from '../../sessions/sessions.ts';
+import { ensureSession, markInjected, markPairLines } from '../../sessions/sessions.ts';
 import { detectCue, detectRequirementCue, promptTags, searchPrinciples, searchTerms } from '../../retrieval/retrieve.ts';
 import { renderPairResolved, renderPairsHeader, renderPairUnresolved } from '../../vocabulary/protocol-card.ts';
 import { resolveConflict } from '../../conflicts/resolve.ts';
@@ -50,6 +50,10 @@ export interface PairResult {
 
 const PAIR_CAP = 4;
 
+export function pairKey(a: string, b: string): string {
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
 export function selectRelevant(open: Open, tag: string, prompt: string, topK: number, budget: number): RelevantResult {
   const { paths, config, registry } = open;
   const minScore = Number(getSetting(config, 'inject.prompt_min_score'));
@@ -78,31 +82,34 @@ export function selectRelevant(open: Open, tag: string, prompt: string, topK: nu
   }
   if (injected.length > 0) markInjected(paths, tag, injected);
 
-  let text = blocks.join('\n\n');
-  const pairs: PairResult[] = [];
-  const lines: string[] = [];
-  if (injected.length > 0) {
-    const relevantIds = scored.filter((s) => injected.includes(s.id) || earlier.has(s.id)).slice(0, PAIR_CAP).map((s) => s.id);
-    const tags = promptTags(registry, prompt);
-    for (let i = 0; i < relevantIds.length; i++) {
-      for (let j = i + 1; j < relevantIds.length; j++) {
-        const a = relevantIds[i]!;
-        const b = relevantIds[j]!;
-        const { data } = resolveConflict(registry, a, b, { tags, paths: [] });
-        pairs.push({ a, b, result: data.result, message: data.message });
-        lines.push(data.result === 'resolved' ? renderPairResolved(data.message, data.winner!) : renderPairUnresolved(a, b));
-      }
+  const candidates: Array<{ key: string; line: string; pair: PairResult }> = [];
+  const relevantIds = scored.slice(0, PAIR_CAP).map((s) => s.id);
+  const tags = relevantIds.length >= 2 ? promptTags(registry, prompt) : [];
+  for (let i = 0; i < relevantIds.length; i++) {
+    for (let j = i + 1; j < relevantIds.length; j++) {
+      const a = relevantIds[i]!;
+      const b = relevantIds[j]!;
+      const { data } = resolveConflict(registry, a, b, { tags, paths: [] });
+      const line = data.result === 'resolved' ? renderPairResolved({ a, b, message: data.message, winner: data.winner!, judgment: data.judgment }) : renderPairUnresolved(a, b);
+      candidates.push({ key: pairKey(a, b), line, pair: { a, b, result: data.result, message: data.message } });
     }
-    const header = renderPairsHeader();
-    const kept: string[] = [];
-    let size = used + 2 + header.length;
-    for (const line of lines) {
-      if (size + 1 + line.length > budget) break;
-      size += 1 + line.length;
-      kept.push(line);
-    }
-    if (kept.length > 0) text = `${text}\n\n${header}\n${kept.join('\n')}`;
   }
+  const fresh = candidates.filter((c) => session.pairs?.[c.key] !== c.line);
+
+  const header = renderPairsHeader();
+  const kept: typeof fresh = [];
+  let size = used + (blocks.length > 0 ? 2 : 0) + header.length;
+  for (const c of fresh) {
+    if (size + 1 + c.line.length > budget) break;
+    size += 1 + c.line.length;
+    kept.push(c);
+  }
+  if (kept.length > 0) markPairLines(paths, tag, Object.fromEntries(kept.map((c) => [c.key, c.line])));
+
+  const sections = [blocks.join('\n\n')];
+  const pairs = kept.map((c) => c.pair);
+  if (kept.length > 0) sections.push([header, ...kept.map((c) => c.line)].join('\n'));
+  const text = sections.filter((x) => x !== '').join('\n\n');
   const cue = detectCue(prompt);
   const requirement = detectRequirementCue(prompt);
   return {

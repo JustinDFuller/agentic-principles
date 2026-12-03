@@ -66,32 +66,45 @@ describe('gate and resolve (CLI)', () => {
     assert.equal(gate('preference', 'Use tabs in Makefiles').env.data.action, 'elicit');
   });
 
-  it('a correction against an existing principle is a revision candidate', () => {
+  it('a correction against an existing principle is compared with it, not redrafted', () => {
     const r = gate('correction', 'No, a feature flag is fine here');
     assert.equal(r.status, 0, r.stdout);
-    assert.deepEqual([r.env.data.action, r.env.data.mode, r.env.data.target, r.env.data.target_version], ['elicit', 'revise', p, 1]);
+    assert.deepEqual([r.env.data.action, r.env.data.mode, r.env.data.target, r.env.data.target_version], ['elicit', 'compare', p, 1]);
     assert.equal(r.env.data.matches[0].id, p);
     assert.equal(r.env.data.ask_now, true);
-    assert.equal(r.env.next[0], 'Use the Skill tool now to run the principles:new skill, and follow its steps');
-    assert.equal(r.env.next[1], `Draft it: principles principle revise ${p} --expected-version 1`);
-    assert.equal(r.env.next[2], 'Present data.card as a Principle check with options: the hypothesis, an alternative, a narrower version, "It\'s a requirement for this project", "Just this case"');
-    assert.equal(r.env.next[3], 'Mark an option (Recommended) only if a principle or quoted evidence supports it, and cite it (R9)');
+    assert.deepEqual(r.env.next, [
+      `Compare the user's words with Applying ${p}: "${STATEMENT}".`,
+      'If they agree, cite it as shown and record nothing new.',
+      `If they differ, this is a revision: use the Skill tool to run principles:new with principles principle revise ${p} --expected-version 1.`,
+    ]);
     assert.equal(gate('boundary', 'this feature flag case is odd').env.data.mode, 'revise');
   });
 
-  it('a preference matching an existing principle applies it, cited by maturity', () => {
-    for (const trigger of ['preference', 'fork', 'default_mismatch']) {
+  it('a fork or default mismatch matching an existing principle applies it, cited by maturity', () => {
+    for (const trigger of ['fork', 'default_mismatch']) {
       const r = gate(trigger, 'Should I keep the feature flag?');
       assert.equal(r.env.data.action, 'apply_existing', trigger);
       assert.equal(r.env.data.matches[0].cite, `Applying ${p}: "${STATEMENT}"`);
       assert.deepEqual(r.env.next, ['Cite the principle in your reply exactly as data.matches[0].cite']);
     }
     sb.setMaturity(p, 'tested');
-    assert.equal(gate('preference', 'Should I keep the feature flag?').env.data.matches[0].cite, `[${p}]`);
+    assert.equal(gate('fork', 'Should I keep the feature flag?').env.data.matches[0].cite, `[${p}]`);
     sb.setMaturity(p, 'stable');
-    assert.equal(gate('preference', 'Should I keep the feature flag?').env.data.matches[0].cite, `[${p}]`);
-    const m = gate('preference', 'Should I keep the feature flag?').env.data.matches[0];
+    assert.equal(gate('fork', 'Should I keep the feature flag?').env.data.matches[0].cite, `[${p}]`);
+    const m = gate('fork', 'Should I keep the feature flag?').env.data.matches[0];
     assert.deepEqual(Object.keys(m).sort(), ['cite', 'id', 'maturity', 'score', 'statement', 'strength']);
+  });
+
+  it('a preference matching an existing principle is compared with it, whatever its maturity', () => {
+    const r = gate('preference', 'Should I keep the feature flag?');
+    assert.deepEqual([r.env.data.action, r.env.data.mode, r.env.data.target, r.env.data.target_version], ['elicit', 'compare', p, 1]);
+    assert.equal(r.env.next[0], `Compare the user's words with Applying ${p}: "${STATEMENT}".`);
+    sb.setMaturity(p, 'tested');
+    assert.equal(gate('preference', 'Should I keep the feature flag?').env.next[0], `Compare the user's words with [${p}].`);
+    sb.setMaturity(p, 'stable');
+    const m = gate('preference', 'Should I keep the feature flag?');
+    assert.equal(m.env.data.matches[0].cite, `[${p}]`);
+    assert.deepEqual(Object.keys(m.env.data.matches[0]).sort(), ['cite', 'id', 'maturity', 'score', 'statement', 'strength']);
   });
 
   it('no match elicits a new principle', () => {
@@ -101,6 +114,29 @@ describe('gate and resolve (CLI)', () => {
     assert.equal(r.env.next[1], `Draft it: principles principle draft --session ${S1}`);
     assert.equal(r.env.data.target, undefined);
     assert.equal(gate('correction', 'No, tabs please').env.data.mode, 'create');
+  });
+
+  it('recommend.mode and confirm.mode choose the card lines of an elicit', () => {
+    const cited = 'Mark an option (Recommended) only if a principle or quoted evidence supports it, and cite it (R9)';
+    const labeled = 'You may mark one option (Recommended) from your own judgment, but label it "(Recommended, model default)" unless a principle or quoted evidence supports it, in which case cite that';
+    const free = 'You may mark one option (Recommended)';
+    const single = 'When the user picks a card, that approves its wording: commit it';
+    const two = 'After the user picks a card, show it once more and ask "Save this exact wording?" (Yes / Change it) before committing';
+    const lines = () => {
+      const r = gate('preference', 'I like tabs more than spaces');
+      assert.equal(r.env.data.action, 'elicit');
+      return [r.env.next[3], r.env.next[4]];
+    };
+    assert.deepEqual(lines(), [cited, single]);
+    set('recommend.mode', 'labeled');
+    assert.deepEqual(lines(), [labeled, single]);
+    set('recommend.mode', 'free');
+    assert.deepEqual(lines(), [free, single]);
+    set('recommend.mode', 'cited_only');
+    set('confirm.mode', 'two_step');
+    assert.deepEqual(lines(), [cited, two]);
+    const revise = gate('boundary', 'this feature flag case is odd');
+    assert.deepEqual([revise.env.next[3], revise.env.next[4]], [cited, two]);
   });
 
   it('ask.policy decides ask_now', () => {
@@ -138,7 +174,7 @@ describe('gate and resolve (CLI)', () => {
     set('ask.headless', 'apply_only');
     const apply = gate('preference', 'tabs', '--headless');
     assert.deepEqual([apply.env.data.action, apply.env.data.reason], ['none', 'headless apply_only']);
-    assert.equal(gate('preference', 'Should I keep the feature flag?', '--headless').env.data.action, 'apply_existing');
+    assert.equal(gate('fork', 'Should I keep the feature flag?', '--headless').env.data.action, 'apply_existing');
   });
 
   it('resolve evaluates --tags and --project against relation conditions', () => {

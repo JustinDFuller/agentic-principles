@@ -6,10 +6,12 @@ import { renderStopCheckpointReason, renderStopConflictReason, renderStopDraftRe
 import { ensureSession } from '../../sessions/sessions.ts';
 import { MARKERS, citedPrincipleIds } from '../../vocabulary/vocabulary.ts';
 import { cliPath, hookJson, isInitialized, type HookCtx } from './common.ts';
+import { PrinciplesError } from '../../foundation/errors.ts';
 
 export function stop({ input, paths, tag }: HookCtx): string | undefined {
+  if (typeof input.last_assistant_message !== 'string') throw new PrinciplesError('E_USAGE', 'hook input has no last_assistant_message string');
   if (!isInitialized(paths)) return undefined;
-  const message = typeof input.last_assistant_message === 'string' ? input.last_assistant_message : '';
+  const message = input.last_assistant_message;
   const { config, registry } = openStore(paths);
   const cited = citedPrincipleIds(message);
   if (cited.length > 0) recordApplied(registry, config, paths, tag, cited);
@@ -28,10 +30,11 @@ export function stop({ input, paths, tag }: HookCtx): string | undefined {
 
   const due = readJournal(paths, tag).filter((e) => e.review === 'needed' && e.status === 'unreviewed' && e.at >= since);
   const acted = session.last_checkpoint_action_at;
-  if (due.length > 0 && !message.includes(MARKERS.checkpoint) && (acted === undefined || acted < since)) {
+  if (due.length > 0 && (acted === undefined || acted < since)) {
     const ids = [...new Set(due.map((e) => e.id))];
     const cp = buildCheckpoint({ paths, config, registry }, tag, { markShown: false });
-    return block(renderStopCheckpointReason(ids, cliPath(), tag, cp.text, [...cp.options]));
+    const shown = message.includes(cp.text.split('\n')[0]!) && ids.every((id) => message.includes(id));
+    if (!shown) return block(renderStopCheckpointReason(ids, cliPath(), tag, cp.checkpoint_id, cp.text, [...cp.options]));
   }
   return undefined;
 }

@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto';
 import type { LedgerEvent } from '../store/backends/backend.ts';
 import { now } from '../foundation/clock.ts';
 import type { Config, Paths } from '../store/config.ts';
 import { PrinciplesError } from '../foundation/errors.ts';
-import { LEDGER_LEVEL, journalPath, journalSessions, readJournal, updateStatuses, writeJournal, type JournalEntry } from './journal.ts';
+import { LEDGER_LEVEL, isPending, journalPath, journalSessions, readJournal, updateStatuses, writeJournal, type JournalEntry } from './journal.ts';
 import { maturityEvidence, thresholdsFrom, type Thresholds } from './maturity.ts';
 import type { Registry } from '../store/registry.ts';
 import { ensureSession, loadSession, markCheckpointShown } from '../sessions/sessions.ts';
@@ -22,6 +23,7 @@ export interface Promotion {
   to: string;
   confirmed: number;
   sessions: number;
+  requires_save?: true;
 }
 
 export interface CheckpointEntry extends JournalEntry {
@@ -34,8 +36,28 @@ export function neededEntries(paths: Paths, tag: string): JournalEntry[] {
     if (t === tag) continue;
     held.push(...readJournal(paths, t).filter((e) => e.status === 'held'));
   }
-  const own = readJournal(paths, tag).filter((e) => e.status === 'unreviewed' || e.status === 'held');
+  const own = readJournal(paths, tag).filter(isPending);
   return [...held, ...own];
+}
+
+export function checkpointIdOf(entries: readonly JournalEntry[]): string {
+  const keys = entries.map((e) => `${e.session}:${e.id}:${e.mv}`).sort();
+  return createHash('sha256').update(keys.join('\n')).digest('hex').slice(0, 12);
+}
+
+export function assertCheckpoint(paths: Paths, tag: string, given: string | undefined): JournalEntry[] {
+  if (given === undefined) {
+    throw new PrinciplesError('E_USAGE', '--checkpoint <id> is required', {
+      hint: 'Run principles checkpoint show --session <S-tag> and pass its data.checkpoint_id',
+    });
+  }
+  const entries = neededEntries(paths, tag);
+  if (given !== checkpointIdOf(entries)) {
+    throw new PrinciplesError('E_VERSION_CONFLICT', 'The checkpoint changed since it was shown', {
+      hint: 'Run principles checkpoint show again and ask the user about the new one',
+    });
+  }
+  return entries;
 }
 
 function hasConfirmed(ledger: readonly LedgerEvent[], e: Pick<JournalEntry, 'session' | 'id' | 'mv'>): boolean {
@@ -64,6 +86,7 @@ function promotionsWith(registry: Registry, ledger: readonly LedgerEvent[], extr
 
 export interface CheckpointData {
   due: boolean;
+  checkpoint_id: string;
   text: string;
   entries: CheckpointEntry[];
   auto_logged_count: number;
@@ -92,7 +115,8 @@ export function buildCheckpoint(ctx: Ctx, tag: string, opts: { markShown?: boole
   const ledger = registry.readLedger();
   const thresholds = thresholdsFrom(config);
   const assumed = confirmEvents(needed, ledger, now());
-  const promotions = promotionsWith(registry, ledger, assumed, thresholds);
+  const ledgerOnly = new Set(promotionsWith(registry, ledger, [], thresholds).map((p) => p.id));
+  const promotions: Promotion[] = promotionsWith(registry, ledger, assumed, thresholds).map((p) => (ledgerOnly.has(p.id) ? p : { ...p, requires_save: true }));
   const firming = String(getSetting(config, 'strength.firming'));
   const firmingOffers = promotions.filter((p) => (firming === 'at_stable' ? p.to === 'stable' : firming === 'at_tested' ? p.to === 'tested' : false)).map((p) => p.id);
 
@@ -100,13 +124,14 @@ export function buildCheckpoint(ctx: Ctx, tag: string, opts: { markShown?: boole
     entries: entries.map((e) => ({ id: e.id, maturity: e.maturity, statement: e.statement, ...(e.where !== undefined ? { where: e.where } : {}) })),
     sinceLastReview: entries.some((e) => e.session !== tag || e.turn < session.turn),
     autoLogged,
-    promotions: promotions.map((p) => ({ id: p.id, confirmed: p.confirmed, to: p.to })),
+    promotions: promotions.map((p) => ({ id: p.id, confirmed: p.confirmed, to: p.to, requiresSave: p.requires_save === true })),
     firmingOffers,
     heldFromEarlierSessions: entries.filter((e) => e.session !== tag).length,
   });
   if (opts.markShown !== false) markCheckpointShown(paths, tag);
   return {
-    due: entries.length > 0,
+    due: entries.length > 0 || promotions.length > 0,
+    checkpoint_id: checkpointIdOf(needed),
     text,
     entries,
     auto_logged_count: autoLogged,
@@ -139,10 +164,26 @@ export interface CommitResult {
   message: string;
 }
 
-export function commitCheckpoint(ctx: Ctx, tag: string, opts: { promote: string[]; except: string[] }): CommitResult {
+export interface CommitOptions {
+  promote: string[];
+  except: string[];
+  checkpoint: string | undefined;
+}
+
+export function commitCheckpoint(ctx: Ctx, tag: string, opts: CommitOptions): CommitResult {
   const { paths, config, registry } = ctx;
-  const except = new Set(opts.except.map((id) => canonicalId(registry, id, 'except')));
-  const entries = neededEntries(paths, tag).filter((e) => !except.has(e.id));
+  const shown = assertCheckpoint(paths, tag, opts.checkpoint);
+  const shownIds = new Set(shown.map((e) => e.id));
+  const exceptIds = opts.except.map((raw) => registry.find(raw)?.entity.id ?? raw).map(String);
+  const outside = exceptIds.filter((id) => !shownIds.has(id));
+  if (outside.length > 0) {
+    throw new PrinciplesError('E_INVALID', `--except names principles that are not in this checkpoint: ${outside.join(', ')}`, {
+      field: 'except',
+      hint: 'Use only principle ids listed in data.entries of principles checkpoint show',
+    });
+  }
+  const except = new Set(exceptIds);
+  const entries = shown.filter((e) => !except.has(e.id));
   const ledger = registry.readLedger();
   const events = confirmEvents(entries, ledger, now());
 
@@ -192,16 +233,16 @@ export interface CorrectResult {
   next: string[];
 }
 
-export function correctUse(ctx: Ctx, tag: string, idInput: string, note: string | undefined): CorrectResult {
+export function correctUse(ctx: Ctx, tag: string, idInput: string, note: string | undefined, checkpoint: string | undefined): CorrectResult {
   const { paths, registry } = ctx;
+  const shown = assertCheckpoint(paths, tag, checkpoint);
   const rec = registry.get(idInput);
   if (rec.kind !== 'principle') throw new PrinciplesError('E_INVALID', `${idInput} is not a principle`);
   const id = String(rec.entity.id);
-  const entries = readJournal(paths, tag);
-  const at = entries.map((e) => e.id).lastIndexOf(id);
-  const mv = at >= 0 ? entries[at]!.mv : Number(rec.entity.meaning_version);
-  if (at >= 0) writeJournal(paths, tag, entries.map((e, i) => (i === at ? { ...e, status: 'corrected' as const } : e)));
-  registry.appendLedger(LEDGER_LEVEL, [{ at: now(), session: tag, id, mv, outcome: 'corrected' }]);
+  const entry = shown.find((e) => e.id === id);
+  if (entry === undefined) throw new PrinciplesError('E_NOT_FOUND', `${idInput} is not in this checkpoint`, { field: 'id' });
+  updateStatuses(paths, entry.session, (e) => (e.id === id && isPending(e) ? 'corrected' : undefined));
+  registry.appendLedger(LEDGER_LEVEL, [{ at: now(), session: entry.session, id, mv: entry.mv, outcome: 'corrected' }]);
   let version = rec.version;
   const reset = rec.entity.maturity !== 'workshop';
   if (reset) version = raiseMaturity(registry, id, 'workshop', CHECKPOINT_MESSAGES.correctionSummary(note?.trim()));
@@ -210,7 +251,7 @@ export function correctUse(ctx: Ctx, tag: string, idInput: string, note: string 
     reset,
     version,
     message: reset ? CHECKPOINT_MESSAGES.correctedWasReset(id) : CHECKPOINT_MESSAGES.corrected(id),
-    next: [CHECKPOINT_MESSAGES.askWhatWasWrong(id, version)],
+    next: [CHECKPOINT_MESSAGES.askWhatWasWrong(id, version), CHECKPOINT_MESSAGES.showAgain(tag)],
   };
 }
 

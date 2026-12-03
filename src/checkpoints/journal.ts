@@ -8,7 +8,7 @@ import type { Config, Paths } from '../store/config.ts';
 import type { Registry, ResolvedRecord } from '../store/registry.ts';
 import { ensureSession } from '../sessions/sessions.ts';
 
-export type ReviewKind = 'needed' | 'auto';
+export type ReviewKind = 'needed' | 'auto' | 'deferred';
 export type EntryStatus = 'unreviewed' | 'confirmed' | 'corrected' | 'held' | 'discarded';
 
 export interface JournalEntry {
@@ -74,13 +74,18 @@ export function updateStatuses(paths: Paths, tag: string, change: (e: JournalEnt
   return n;
 }
 
+export function isPending(e: JournalEntry): boolean {
+  return e.status === 'held' || (e.status === 'unreviewed' && e.review !== 'deferred');
+}
+
 export function pendingEntries(paths: Paths, tag?: string): JournalEntry[] {
   const tags = tag === undefined ? journalSessions(paths) : [tag];
-  return tags.flatMap((t) => readJournal(paths, t)).filter((e) => e.status === 'unreviewed' || e.status === 'held');
+  return tags.flatMap((t) => readJournal(paths, t)).filter(isPending);
 }
 
 export function reviewFor(config: Pick<Config, 'profile' | 'settings'>, maturity: string): ReviewKind {
   const rule = String(getSetting(config, 'checkpoint.review'));
+  if (rule === 'session_end') return 'deferred';
   if (rule === 'by_maturity') return maturity === 'stable' ? 'auto' : 'needed';
   return 'needed';
 }
