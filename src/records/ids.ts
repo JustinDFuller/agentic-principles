@@ -1,9 +1,5 @@
 import { createHash, randomInt } from 'node:crypto';
 
-// Ids are a kind prefix plus 7 Crockford base32 characters (35 bits). They
-// never encode scope, so a principle keeps its id when it moves between
-// scopes. The space is sparse, so a mistyped id almost never matches a real one.
-
 export const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 export const ID_BODY_LENGTH = 7;
 
@@ -30,8 +26,6 @@ export function generateId(kind: IdKind): string {
   return `${PREFIXES[kind]}-${body}`;
 }
 
-// The same harness session always gets the same tag: 7 Crockford characters
-// taken from the sha256 of the harness's own session id.
 export function sessionTag(harnessSessionId: string): string {
   const digest = createHash('sha256').update(harnessSessionId).digest();
   let body = '';
@@ -39,9 +33,6 @@ export function sessionTag(harnessSessionId: string): string {
   return `${PREFIXES.session}-${body}`;
 }
 
-// Accepts user or model input: case-insensitive, Crockford substitutions
-// (O->0, I/L->1), and tolerates a missing hyphen. Returns null when the input
-// cannot be an id at all.
 export function normalizeId(input: string): string | null {
   const trimmed = input.trim().toUpperCase();
   const m = /^([PTRCDS])-?([0-9A-Z]{7})$/.exec(trimmed);
@@ -84,7 +75,6 @@ function levenshtein(a: string, b: string): number {
   return dp[b.length]!;
 }
 
-// Suggest known ids within edit distance 2 of a mistyped one.
 export function didYouMean(input: string, known: Iterable<string>, max = 3): string[] {
   const target = normalizeId(input) ?? input.trim().toUpperCase();
   const scored: Array<[string, number]> = [];

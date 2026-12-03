@@ -68,11 +68,11 @@ describe('resolve: inputs', () => {
 describe('resolve: tension', () => {
   it('needs judgment and lists up to 3 precedents, newest first', () => {
     rel('tension', A, B);
-    rel('precedes', A, B); // a tension edge wins over everything
+    rel('precedes', A, B);
     for (let i = 1; i <= 4; i++) {
       put(registry, 'case', caseRecord({ id: `C-000000${i}`, at: `2026-11-0${i}T10:00:00Z`, situation: `Case ${i}`, decision: `Decision ${i}`, principles: [{ id: A, meaning_version: 1, role: 'conflicting' }, { id: B, meaning_version: 1, role: 'conflicting' }] }));
     }
-    put(registry, 'case', caseRecord({ id: 'C-0000009', at: '2026-11-09T10:00:00Z' })); // only one of the two principles
+    put(registry, 'case', caseRecord({ id: 'C-0000009', at: '2026-11-09T10:00:00Z' }));
     const r = go();
     assert.equal(r.data.result, 'needs_judgment');
     assert.equal(r.data.reason, 'tension');
@@ -106,7 +106,6 @@ describe('resolve: precedes edges', () => {
     const r = go({ tags: ['api'], paths: [] });
     assert.deepEqual([r.data.result, r.data.winner, r.data.via, r.data.judgment], ['resolved', A, [r1], ['when the change is user-visible']]);
     assert.match(r.next[0]!, /when the change is user-visible/);
-    // a failing evaluable condition still rules the edge out
     assert.equal(go(NONE).data.reason, 'no_rule');
   });
 
@@ -115,7 +114,6 @@ describe('resolve: precedes edges', () => {
     const narrow = rel('precedes', B, A, { tags_any: ['x'], tags_all: ['y'] });
     const r = go({ tags: ['x', 'y'], paths: [] });
     assert.deepEqual([r.data.result, r.data.winner, r.data.via], ['resolved', B, [narrow]]);
-    // when the narrow one doesn't hold, only the broad edge is left
     assert.equal(go({ tags: ['x'], paths: [] }).data.winner, A);
   });
 
@@ -168,7 +166,7 @@ describe('resolve: chains', () => {
     addP(3);
     rel('precedes', A, pid(3));
     rel('precedes', pid(3), B);
-    rel('precedes', B, pid(3), { tags_any: [] }); // unconditional
+    rel('precedes', B, pid(3), { tags_any: [] });
     rel('precedes', pid(3), A);
     assert.equal(go().data.reason, 'edge_conflict');
   });
@@ -198,7 +196,7 @@ describe('resolve: meta-principles', () => {
     const m = meta(10, 'strength');
     registry.write('principle', registry.get(A).entity, 1);
     let r = go();
-    assert.equal(r.data.reason, 'no_rule'); // both should: abstain
+    assert.equal(r.data.reason, 'no_rule');
     put(registry, 'principle', principle({ id: pid(3), slug: 'x', strength: 'must', applies_when: { summary: 's' } }));
     put(registry, 'principle', principle({ id: pid(4), slug: 'y', strength: 'prefer', applies_when: { summary: 's' } }));
     r = go(NONE, pid(4), pid(3));
@@ -282,13 +280,10 @@ describe('resolve: meta-principles', () => {
     const strong = meta(10, 'strength');
     const asker = meta(11, 'ask');
     put(registry, 'principle', principle({ id: pid(3), slug: 'x', strength: 'must', applies_when: { summary: 's' } }));
-    // same tier: the ask wins
     assert.equal(go(NONE, pid(3), A).data.reason, 'asked_by');
-    // strength first: it decides before the ask is reached
     const order = rel('precedes', strong, asker);
     const r = go(NONE, pid(3), A);
     assert.deepEqual([r.data.winner, r.data.via], [pid(3), [strong]]);
-    // when the earlier tier abstains the later one is consulted
     assert.equal(go().data.reason, 'asked_by');
     assert.ok(order);
   });
@@ -300,7 +295,6 @@ describe('resolve: meta-principles', () => {
     rel('precedes', strong, asker);
     rel('precedes', asker, strong);
     put(registry, 'principle', principle({ id: pid(3), slug: 'x', maturity: 'stable', applies_when: { summary: 's' } }));
-    // the cycle goes last, where the ask is heard
     assert.equal(go(NONE, pid(3), A).data.winner, pid(3));
     assert.deepEqual(go(NONE, pid(3), A).data.via, [first]);
     assert.equal(go().data.asked_by, asker);

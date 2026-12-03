@@ -7,10 +7,6 @@ import type { Config, Paths } from '../store/config.ts';
 import type { Registry } from '../store/registry.ts';
 import { ensureSession } from '../sessions/sessions.ts';
 
-// The journal is internal bookkeeping: one JSONL file per session of the
-// principle uses the agent reported. Only a reviewed use reaches the ledger
-// (P-D, R7); stable uses are logged at once because they need no review.
-
 export type ReviewKind = 'needed' | 'auto';
 export type EntryStatus = 'unreviewed' | 'confirmed' | 'corrected' | 'held' | 'discarded';
 
@@ -28,7 +24,6 @@ export interface JournalEntry {
   status: EntryStatus;
 }
 
-// v1 has only user scope, so every ledger event goes to its primary.
 export const LEDGER_LEVEL = 'user';
 
 function pathOf(paths: Paths, tag: string): string {
@@ -44,7 +39,6 @@ export function readJournal(paths: Paths, tag: string): JournalEntry[] {
     try {
       out.push(JSON.parse(line) as JournalEntry);
     } catch {
-      // a torn line is bookkeeping noise
     }
   }
   return out;
@@ -62,8 +56,6 @@ export function journalSessions(paths: Paths): string[] {
     .sort();
 }
 
-// Rewrites one session's journal, changing the entries `change` returns a new
-// status for. Returns how many changed.
 export function updateStatuses(paths: Paths, tag: string, change: (e: JournalEntry) => EntryStatus | undefined): number {
   const entries = readJournal(paths, tag);
   let n = 0;
@@ -77,7 +69,6 @@ export function updateStatuses(paths: Paths, tag: string, change: (e: JournalEnt
   return n;
 }
 
-// Unreviewed or held entries, for one session or all of them.
 export function pendingEntries(paths: Paths, tag?: string): JournalEntry[] {
   const tags = tag === undefined ? journalSessions(paths) : [tag];
   return tags.flatMap((t) => readJournal(paths, t)).filter((e) => e.status === 'unreviewed' || e.status === 'held');
@@ -86,7 +77,7 @@ export function pendingEntries(paths: Paths, tag?: string): JournalEntry[] {
 export function reviewFor(config: Pick<Config, 'profile' | 'settings'>, maturity: string): ReviewKind {
   const rule = String(getSetting(config, 'checkpoint.review'));
   if (rule === 'by_maturity') return maturity === 'stable' ? 'auto' : 'needed';
-  return 'needed'; // all, session_end
+  return 'needed';
 }
 
 export interface RecordResult {
@@ -160,8 +151,6 @@ export function recordApplied(
     if (review === 'auto') events.push({ at, session: tag, id, mv, outcome: 'unchallenged' });
   }
 
-  // Ledger first: a crash between the two leaves an unrecorded use, never a
-  // journal entry claiming a ledger event that does not exist.
   if (events.length > 0) registry.appendLedger(LEDGER_LEVEL, events);
   result.auto_logged = events.length;
   if (added.length > 0) writeJournal(paths, tag, [...existing, ...added]);

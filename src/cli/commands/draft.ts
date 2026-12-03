@@ -61,7 +61,6 @@ function createdText(kind: Draft['kind'], entity: YamlMap): string {
   return `${String(asMap(entity.from)?.id)} ${String(entity.type)} ${String(asMap(entity.to)?.id)}`;
 }
 
-// A committed case that names both principles of a pending conflict settles it.
 function clearSettledConflicts(paths: Paths, session: string, entity: YamlMap): void {
   const s = loadSession(paths, session);
   if (s === null || s.conflicts === undefined) return;

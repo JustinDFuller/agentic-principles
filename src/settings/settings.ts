@@ -3,9 +3,6 @@ import { isId } from '../records/ids.ts';
 import type { Config } from '../store/config.ts';
 import type { YamlMap } from '../foundation/yaml.ts';
 
-// Autonomy settings (plan section 7). A profile supplies defaults; config.yaml
-// overrides single keys, each optionally carrying the principle it rests on.
-
 type Def = { kind: 'enum'; values: readonly string[] } | { kind: 'int'; min: number } | { kind: 'number'; min: number };
 export type SettingValue = string | number;
 
@@ -45,7 +42,6 @@ export const PROFILES: Record<string, Record<string, SettingValue>> = {
     'inject.index_max_chars': 5500,
     'inject.prompt_max_chars': 4000,
     'inject.prompt_top_k': 3,
-    // Model default: the lowest retrieval score that injects a principle. To be confirmed with the user at onboarding.
     'inject.prompt_min_score': 2.5,
   },
 };
@@ -67,7 +63,6 @@ export function validateSettingKey(key: string): Def {
   return def;
 }
 
-// Accepts a CLI string or a YAML value and returns the typed value.
 export function validateSettingValue(key: string, raw: unknown): SettingValue {
   const def = validateSettingKey(key);
   if (def.kind === 'enum') {
@@ -123,7 +118,6 @@ export function getSetting(config: Pick<Config, 'profile' | 'settings'>, key: st
   return effectiveSettings(config)[key]!.value;
 }
 
-// Returns a copy of the config with the override applied.
 export function withSetting<T extends Pick<Config, 'settings'>>(config: T, key: string, rawValue: string, basis?: string): T {
   const value = validateSettingValue(key, rawValue);
   if (basis !== undefined && !isId(basis, 'principle')) {

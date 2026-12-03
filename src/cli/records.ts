@@ -6,8 +6,6 @@ import { renderCaseSummary, renderPrincipleCard, renderRelationLine, renderTermC
 import type { YamlMap, YamlValue } from '../foundation/yaml.ts';
 import { asList, asMap } from './common.ts';
 
-// Helpers shared by the draft-producing commands.
-
 export const PLACEHOLDER: Record<RecordKind, string> = {
   principle: 'P-0000000',
   term: 'T-0000000',
@@ -22,7 +20,6 @@ export function termMap(entity: YamlMap, registry: Registry): Map<string, YamlMa
     try {
       out.set(t, registry.get(t).entity);
     } catch {
-      // an unresolved term id is shown as the bare id
     }
   }
   return out;
@@ -42,11 +39,10 @@ export function renderCard(kind: RecordKind, entity: YamlMap, registry: Registry
   }
 }
 
-// Every term id must resolve to an active term; the error names terms[i].
 export function checkTerms(registry: Registry, ids: unknown[]): void {
   ids.forEach((raw, i) => {
     const field = `terms[${i}]`;
-    if (typeof raw !== 'string') return; // validate() reports the type error
+    if (typeof raw !== 'string') return;
     let found;
     try {
       found = registry.get(raw);
@@ -66,7 +62,6 @@ export function checkTerms(registry: Registry, ids: unknown[]): void {
   });
 }
 
-// `quotes` input: strings or {text, at?} maps, turned into stored quotes.
 export function buildQuotes(raw: unknown, session: string | undefined, field = 'quotes'): YamlMap[] {
   if (raw === undefined || raw === null) return [];
   if (!Array.isArray(raw)) throw new PrinciplesError('E_INVALID', `${field} must be a list`, { field });
@@ -81,7 +76,6 @@ export function buildQuotes(raw: unknown, session: string | undefined, field = '
   });
 }
 
-// Order-independent comparison of two YAML values.
 export function stable(v: YamlValue | undefined): string {
   const norm = (x: YamlValue | undefined): unknown => {
     if (Array.isArray(x)) return x.map(norm);

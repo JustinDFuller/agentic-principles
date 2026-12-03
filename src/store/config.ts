@@ -7,9 +7,6 @@ import type { SourceRole } from './backends/backend.ts';
 import { SCOPE_LEVELS, type ScopeLevel } from '../records/schema.ts';
 import { parseYaml, stringifyYaml, type YamlMap, type YamlValue } from '../foundation/yaml.ts';
 
-// Where things live. Home holds the user-owned config; the state dir holds
-// internal bookkeeping (drafts) and may be created automatically.
-
 export const CONFIG_SCHEMA = 'principles/config@1';
 
 export interface Paths {
@@ -27,8 +24,8 @@ export interface SourceEntry {
   backend: 'files' | 'json-index';
   role: SourceRole;
   scope: { level: ScopeLevel; key: string };
-  indexes?: string; // for an index source: the name of the source it caches
-  path: string; // as written in config.yaml; may start with "~/"
+  indexes?: string;
+  path: string;
   trusted: boolean;
 }
 
@@ -38,7 +35,6 @@ export interface Config {
   user: { key: string };
   sources: SourceEntry[];
   settings: YamlMap;
-  // Top-level keys this version doesn't know are kept when the file is rewritten.
   extra: YamlMap;
 }
 
@@ -48,8 +44,6 @@ export function expandHome(p: string): string {
   return p;
 }
 
-// Writes "~/…" when the path is inside the home directory, so config.yaml
-// stays portable between machines.
 export function abbreviateHome(p: string): string {
   const h = homedir();
   return p.startsWith(`${h}/`) ? `~/${p.slice(h.length + 1)}` : p;

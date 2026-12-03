@@ -3,9 +3,6 @@ import { STOPWORDS } from '../drafts/similar.ts';
 import { CUE_PHRASES, CUE_TEXT, REQUIREMENT_CUE } from '../vocabulary/vocabulary.ts';
 import type { YamlMap } from '../foundation/yaml.ts';
 
-// Lexical retrieval, done in the core so every backend ranks the same way:
-// keyword phrases x3, tag words x2, plus BM25 over the principle's text.
-
 const EXTRA_STOPWORDS = [
   'i', 'me', 'my', 'we', 'our', 'us', 'he', 'she', 'they', 'them', 'their', 'was', 'were', 'been', 'has', 'have', 'had', 'will', 'would',
   'could', 'can', 'should', 'but', 'about', 'what', 'which', 'how', 'just', 'also', 'any', 'all', 'one', 'some', 'there', 'these', 'those',
@@ -15,8 +12,6 @@ const STOP = new Set([...STOPWORDS, ...EXTRA_STOPWORDS]);
 export const BM25_K1 = 1.2;
 export const BM25_B = 0.75;
 
-// Crude on purpose: strips a trailing ing, ed or es, or a final s on words
-// longer than four letters, and never leaves fewer than three letters.
 export function stem(word: string): string {
   let w = word;
   for (const suffix of ['ing', 'ed', 'es']) {
@@ -26,7 +21,6 @@ export function stem(word: string): string {
     }
   }
   if (w === word && w.endsWith('s') && w.length > 4) w = w.slice(0, -1);
-  // Drop a final "e" so "delete", "deleting" and "deleted" share a stem.
   if (w.endsWith('e') && w.length > 4) w = w.slice(0, -1);
   return w;
 }
@@ -107,7 +101,6 @@ function termNamesOf(registry: Registry, p: YamlMap): string[] {
     try {
       out.push(String(registry.get(id).entity.term ?? ''));
     } catch {
-      // an unresolvable term contributes nothing
     }
   }
   return out;
@@ -134,7 +127,6 @@ const CUE_REGEXES = CUE_PHRASES.map((p) => {
   return new RegExp(`\\b${escaped}${/[a-z]$/i.test(p) ? '\\b' : ''}`, 'i');
 });
 
-// Returns the cue line when the prompt reads like a correction or preference.
 export function detectCue(prompt: string): string | undefined {
   const text = prompt.replace(/[\u2018\u2019]/g, "'");
   return CUE_REGEXES.some((r) => r.test(text)) ? CUE_TEXT : undefined;
@@ -142,12 +134,10 @@ export function detectCue(prompt: string): string | undefined {
 
 const REQUIREMENT_REGEXES = [/\bfor this (project|repo|repository|feature|service|app|endpoint)\b/i, /\b(must|has to|needs to) (return|be|have|support|accept|reject|respond)\b/i];
 
-// Returns the cue line when the prompt reads like a requirement for this project.
 export function detectRequirementCue(prompt: string): string | undefined {
   return REQUIREMENT_REGEXES.some((r) => r.test(prompt)) ? REQUIREMENT_CUE : undefined;
 }
 
-// Every tag of an active principle whose words all appear in the prompt.
 export function promptTags(registry: Registry, prompt: string): string[] {
   const words = new Set(tokenize(prompt));
   const out = new Set<string>();

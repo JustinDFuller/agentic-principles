@@ -46,8 +46,6 @@ export function openStore(): Open {
   return { paths, config, registry: openRegistry(config) };
 }
 
-// ---------------------------------------------------------------- stdin
-
 export function readStdin(): string {
   if (process.stdin.isTTY) return '';
   const chunks: Buffer[] = [];
@@ -71,7 +69,6 @@ export function readStdin(): string {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-// Content starting with "{" is JSON; anything else is the strict YAML subset.
 export function parseInput(text: string, command: string, kind: keyof typeof STDIN_EXAMPLES): YamlMap {
   const trimmed = text.trim();
   if (trimmed === '') {
@@ -114,7 +111,6 @@ export function asList(v: unknown): unknown[] {
   return Array.isArray(v) ? v : [];
 }
 
-// Rejects fields the command does not know, so a typo is not silently dropped.
 export function onlyKeys(input: YamlMap, allowed: readonly string[], where = 'stdin'): void {
   for (const k of Object.keys(input)) {
     if (!allowed.includes(k)) {
@@ -158,7 +154,6 @@ export function requireSession(raw: string | undefined): string {
   return tag;
 }
 
-// "P-A,P-B" -> normalized ids; a malformed id is a usage error.
 export function idList(raw: string | undefined, flagName: string): string[] {
   if (raw === undefined) return [];
   return raw

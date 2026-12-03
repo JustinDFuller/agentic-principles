@@ -30,10 +30,6 @@ import type {
   StoredRecord,
 } from './backend.ts';
 
-// One markdown file per record: strict-YAML front matter plus an optional
-// body of human notes. Human-editable and git-friendly. The id inside the
-// front matter is the identity; the filename slug is cosmetic.
-
 export const FORMAT_VERSION = 1;
 export const SOURCE_FILE = 'SOURCE.yaml';
 export const DIRS: Record<RecordKind, string> = {
@@ -102,15 +98,13 @@ export class FilesBackend implements Backend {
   readonly root: string;
   private readonly role: SourceRole;
   private description: SourceDescription | null = null;
-  private locations: Map<string, string> | null = null; // id -> absolute path
+  private locations: Map<string, string> | null = null;
 
   constructor(opts: FilesBackendOptions) {
     this.root = opts.root;
     this.role = opts.role ?? 'primary';
   }
 
-  // Creates SOURCE.yaml and the directory layout. Only the `init` command
-  // calls this: the store is user-owned state (P-B).
   static initialize(root: string, scope: Scope, createdAt: string): FilesBackend {
     if (existsSync(join(root, SOURCE_FILE))) {
       throw new PrinciplesError('E_ID_EXISTS', `a store already exists at ${root}`);
@@ -158,12 +152,10 @@ export class FilesBackend implements Backend {
         const name = file.split(sep).pop()!;
         const fromName = /^([PTRC]-[0-9A-Z]{7})/.exec(name)?.[1];
         let id = fromName;
-        // The filename prefix is a hint; the front matter id is authoritative.
         try {
           const parsed = parseFrontMatter(readFileSync(file, 'utf8'));
           if (typeof parsed.data.id === 'string') id = parsed.data.id;
         } catch {
-          // Unparseable files are indexed by filename so doctor can report them.
         }
         if (id !== undefined) map.set(id, file);
       }
@@ -227,8 +219,6 @@ export class FilesBackend implements Backend {
     return out.sort((a, b) => String(a.entity.id).localeCompare(String(b.entity.id)));
   }
 
-  // Where this backend would store the entity today; doctor compares it with
-  // the actual path to find filename drift.
   expectedPath(kind: RecordKind, entity: YamlMap): string {
     return this.pathFor(kind, entity);
   }
@@ -313,8 +303,6 @@ export class FilesBackend implements Backend {
     return out;
   }
 
-  // Covers SOURCE.yaml and the record directories only, so ledger appends
-  // don't make the index stale.
   fingerprint(): string {
     const entries: string[] = [];
     const addEntry = (p: string): void => {
@@ -336,7 +324,6 @@ export class FilesBackend implements Backend {
     return sha256(entries.sort().join('\n'));
   }
 
-  // Drop cached file locations (after external edits, e.g. git pull).
   refresh(): void {
     this.locations = null;
   }

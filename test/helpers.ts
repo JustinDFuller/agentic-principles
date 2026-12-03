@@ -119,8 +119,6 @@ export function makeStore(root: string, level: ScopeLevel = 'user', key = 'local
   return new FilesBackend({ root, role });
 }
 
-// A registry over one user-scope primary store, for tests of the behavior
-// logic that don't need the CLI.
 export function testRegistry(root: string): Registry {
   const backend = makeStore(join(root, 'store'));
   return new Registry([{ config: { name: 'user', backend: 'files', role: 'primary', scope: { level: 'user' }, path: join(root, 'store'), trusted: true }, backend }]);
@@ -128,13 +126,11 @@ export function testRegistry(root: string): Registry {
 
 export const pid = (n: number): string => `P-${String(n).padStart(7, '0')}`;
 
-// Writes a record and returns its id.
 export function put(registry: Registry, kind: RecordKind, entity: YamlMap): string {
   registry.write(kind, entity, null);
   return String(entity.id);
 }
 
-// The slice of Config the behavior modules read.
 export function testConfig(settings: YamlMap = {}): Config {
   return { schema: 'principles/config@1', profile: 'hands-on', user: { key: 'local' }, sources: [], settings, extra: {} };
 }

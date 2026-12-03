@@ -20,9 +20,9 @@ const add = (n: number, statement: string, applies: Record<string, unknown> = {}
 describe('tokenizer', () => {
   it('lowercases, drops stopwords, and stems crudely', () => {
     assert.deepEqual(tokenize('Deleting THE deleted Flags, and the tests!'), ['delet', 'delet', 'flag', 'test']);
-    assert.equal(stem('uses'), 'uses'); // too short to strip
-    assert.equal(stem('ring'), 'ring'); // never fewer than three letters
-    assert.equal(stem('cats'), 'cats'); // a final s goes only from words longer than four letters
+    assert.equal(stem('uses'), 'uses');
+    assert.equal(stem('ring'), 'ring');
+    assert.equal(stem('cats'), 'cats');
     assert.equal(stem('flags'), 'flag');
   });
 
@@ -59,7 +59,6 @@ describe('scoring', () => {
     add(1, 'Prefer deleting dead code.');
     add(2, 'Prefer deleting code quickly.');
     add(3, 'Prefer code reuse.');
-    // "dead" appears once in the corpus, "code" in all three
     const r = searchPrinciples(registry, 'dead code');
     assert.equal(r[0]!.id, pid(1));
     assert.ok(r[0]!.score > r[1]!.score && r[1]!.score > 0);

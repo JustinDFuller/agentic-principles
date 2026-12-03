@@ -45,9 +45,6 @@ export interface PairResult {
 
 const PAIR_CAP = 4;
 
-// Picks the top-k principles for a prompt that were not injected yet this
-// session, as full cards with their terms, and marks them injected. Shared by
-// the `relevant` command and the prompt hook.
 export function selectRelevant(open: Open, tag: string, prompt: string, topK: number, budget: number): RelevantResult {
   const { paths, config, registry } = open;
   const minScore = Number(getSetting(config, 'inject.prompt_min_score'));
@@ -76,8 +73,6 @@ export function selectRelevant(open: Open, tag: string, prompt: string, topK: nu
   }
   if (injected.length > 0) markInjected(paths, tag, injected);
 
-  // Pairs among the principles relevant to this prompt: injected now, or
-  // skipped because they were injected earlier this session.
   let text = blocks.join('\n\n');
   const pairs: PairResult[] = [];
   const lines: string[] = [];
@@ -93,7 +88,6 @@ export function selectRelevant(open: Open, tag: string, prompt: string, topK: nu
           pairs.push({ a, b, result: data.result, message: data.message });
           lines.push(data.result === 'resolved' ? renderPairResolved(data.message, data.winner!) : renderPairUnresolved(a, b));
         } catch {
-          // a pair that cannot be resolved here contributes nothing
         }
       }
     }

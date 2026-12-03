@@ -7,7 +7,7 @@ npm run eval -- --model haiku                      # whole suite (default model:
 npm run eval -- --case apply-existing --runs 1 --ablation none --json /tmp/out.json
 ```
 
-`scripts/run-evals.sh` passes `--no-publish --scaffold --trust-plugin` and grants the agent's Bash access to the CLI (`Bash`, plus read access to the node install and this repo). Any extra arguments go to `claude plugin eval`.
+`scripts/run-evals.ts` passes `--no-publish --scaffold --trust-plugin` and grants the agent's Bash access to the CLI (`Bash`, plus read access to the node install and this repo). Any extra arguments go to `claude plugin eval`.
 
 Each case builds a synthetic store in its temp home via `fixtures/build.ts` (fixtures: `empty`, `basic`, `basic-stable`, `conflict-relation`, `rejected`). Eval runs are unattended, so a fork halts at the Principle check and a correction or preference asks at the end of the reply.
 

@@ -6,10 +6,6 @@ import { now } from '../foundation/clock.ts';
 import type { Paths } from '../store/config.ts';
 import type { YamlMap } from '../foundation/yaml.ts';
 
-// Drafts are internal bookkeeping: one JSON file per token in the state dir.
-// Every store change is draft then commit, so the user sees exact wording
-// before anything is written.
-
 export type DraftOp = 'create' | 'revise' | 'retire' | 'merge';
 
 export interface DraftCommitted {
@@ -123,13 +119,11 @@ export function listDrafts(paths: Paths): Draft[] {
     try {
       out.push(JSON.parse(readFileSync(join(paths.draftsDir, name), 'utf8')) as Draft);
     } catch {
-      // a half-written or hand-damaged draft is bookkeeping noise; skip it
     }
   }
   return out;
 }
 
-// Open means not committed and not expired.
 export function openDrafts(paths: Paths): Draft[] {
   return listDrafts(paths).filter((d) => d.committed === undefined && !isExpired(d));
 }

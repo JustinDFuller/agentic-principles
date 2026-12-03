@@ -12,7 +12,7 @@ export function stop({ input, paths, tag }: HookCtx): string | undefined {
   const { config, registry } = openStoreFor(paths);
   const cited = citedPrincipleIds(message);
   if (cited.length > 0) recordApplied(registry, config, paths, tag, cited);
-  if (input.stop_hook_active === true) return undefined; // block at most once
+  if (input.stop_hook_active === true) return undefined;
   const session = ensureSession(paths, tag);
   const since = session.turn_started_at;
   const block = (reason: string): string => hookJson({ decision: 'block', reason });
@@ -30,7 +30,6 @@ export function stop({ input, paths, tag }: HookCtx): string | undefined {
   if (due.length > 0 && !message.includes(MARKERS.checkpoint) && (acted === undefined || acted < since)) {
     const ids = [...new Set(due.map((e) => e.id))];
     try {
-      // Same text and options as `checkpoint show`, but never marked shown: the hook cannot know the model will show it.
       const cp = buildCheckpoint({ paths, config, registry }, tag, { markShown: false });
       return block(renderStopCheckpointReason(ids, cliPath(), tag, cp.text, [...cp.options]));
     } catch {

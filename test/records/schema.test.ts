@@ -78,7 +78,6 @@ test('tension relation requires the lower id in from', () => {
   assert.deepEqual(fields('relation', swapped), ['from.id']);
   const ordered = relation({ type: 'tension' });
   assert.deepEqual(validate('relation', ordered), []);
-  // precedes is directed, so either order is fine
   const directed = relation({ from: { id: 'P-0000002', meaning_version: 1 }, to: { id: 'P-0000001', meaning_version: 1 } });
   assert.deepEqual(validate('relation', directed), []);
 });

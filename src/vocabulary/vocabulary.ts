@@ -1,10 +1,5 @@
 import type { YamlMap } from '../foundation/yaml.ts';
 
-// Every user-facing line about principles is rendered here, so every model
-// says the same thing in the same words (R12). The agent pastes these strings
-// verbatim. The marker regexes below are also what the Stop hook and the eval
-// graders parse, so wording and parsing can't drift apart.
-
 export const GLOSS = {
   strength: {
     must: 'never deviate without asking you',
@@ -62,7 +57,6 @@ export const MARKER_PATTERNS = {
   checkpoint: /Principle checkpoint/,
 } as const;
 
-// Ids of principles the assistant cited in a message, in first-seen order.
 export function citedPrincipleIds(message: string): string[] {
   const seen: string[] = [];
   const any = /\[(P-[0-9A-HJKMNP-TV-Z]{7})\]|Applying (P-[0-9A-HJKMNP-TV-Z]{7}):/g;
@@ -73,10 +67,8 @@ export function citedPrincipleIds(message: string): string[] {
   return seen;
 }
 
-// ---------------------------------------------------------------- layout
-
 const WIDTH = 72;
-const LABEL_WIDTH = 11; // "Strength:  "
+const LABEL_WIDTH = 11;
 
 export function wrap(text: string, width: number, indent: string): string[] {
   const words = text.replace(/\s+/g, ' ').trim().split(' ');
@@ -123,12 +115,8 @@ function dateOf(ts: string): string {
   return ts.slice(0, 10);
 }
 
-// ---------------------------------------------------------------- cards
-
 export interface CardOptions {
-  // Header label when the record has no id yet, e.g. "D-8KQ2".
   draftToken?: string;
-  // Term records by id, so the card can name the terms it links.
   terms?: Map<string, YamlMap>;
 }
 
@@ -174,8 +162,6 @@ function sourceLine(prov: YamlMap, createdAt: string): string {
     mined: 'found in your existing work',
     imported: 'imported',
   };
-  // Mined principles cite the artifact they came from; quotes are only ever
-  // the user's own words, so a mined record never says "your words".
   if (origin === 'mined') {
     const evidence = list(prov.evidence).map(map)[0];
     const where = evidence !== undefined && str(evidence.source) !== '' ? `: ${str(evidence.source)}${str(evidence.locator) !== '' ? ` (${str(evidence.locator)})` : ''}` : '';
@@ -219,7 +205,6 @@ export function renderRelationLine(r: YamlMap): string {
   return `${label}: ${from} ${type} ${to}${condition} — ${gloss(GLOSS.relation, type)}`;
 }
 
-// One line per principle for the session-start index; budgeted by the caller.
 export function renderIndexLine(p: YamlMap): string {
   const tags = list(map(p.applies_when).tags).map((t) => `#${String(t)}`).join(' ');
   const kind = p.kind === 'meta' ? 'meta/' : '';
@@ -246,8 +231,6 @@ export function renderCaseSummary(c: YamlMap, opts: { draftToken?: string } = {}
   return lines.join('\n');
 }
 
-// ---------------------------------------------------------------- messages
-
 export const MESSAGES = {
   notSetUp: "agentic-principles isn't set up — run /principles:onboard",
   retired: (id: string, reason: string) => `Retired ${id}: ${reason}`,
@@ -256,15 +239,11 @@ export const MESSAGES = {
   indexMore: (n: number) => `… ${n} more; run: principles search "<words>"`,
 } as const;
 
-// One sentence describing what a revision changed; used in the history entry
-// and in the "Updated …" message.
 export function describeChange(change: 'semantic' | 'editorial' | 'firming', fields: string[], reason?: string): string {
   if (change === 'editorial') return reason ?? `wording only: ${fields.join(', ')}`;
   if (change === 'firming') return `firmer version approved: ${fields.join(', ')}`;
   return `meaning changed: ${fields.join(', ')}`;
 }
-
-// ---------------------------------------------------------------- legend
 
 export function renderLegend(): string {
   const section = (title: string, table: Record<string, string>): string =>
@@ -300,13 +279,10 @@ export function renderLegend(): string {
   ].join('\n');
 }
 
-// ---------------------------------------------------------------- checkpoint
-
 export const CHECKPOINT_OPTIONS = ['Looks right — save', "Something's wrong", 'Review later'] as const;
 
 export interface CheckpointView {
   entries: Array<{ id: string; maturity: string; statement: string; where?: string }>;
-  // True when any entry is from an earlier turn or session.
   sinceLastReview: boolean;
   autoLogged: number;
   promotions: Array<{ id: string; confirmed: number; to: string }>;
@@ -347,10 +323,6 @@ export const CHECKPOINT_MESSAGES = {
   pending: (held: number, drafts: number) => `Pending: ${held} held checkpoint entries; ${drafts} open drafts`,
 } as const;
 
-// ---------------------------------------------------------------- retrieval cue
-
-// A prompt matching one of these (case-insensitive, at a word boundary) may be
-// a correction or a stated preference.
 export const CUE_PHRASES = [
   'no,', 'no.', 'instead', "don't", 'do not', 'always', 'never', 'i prefer', "i'd rather", 'why did you', 'stop ', 'please don\'t', "that's wrong",
 ] as const;
@@ -360,7 +332,6 @@ export const CUE_TEXT = 'Possible correction or preference: consider a principle
 export const REQUIREMENT_CUE =
   'Possible requirement for this project: if it is specific to this project or feature, say so, offer to add it to the plan or spec (ask first), and ask once why they want it. Run: principles gate --trigger preference --kind-guess requirement.';
 
-// What a draft command shows when its stdin does not parse as YAML.
 export const STDIN_EXAMPLES = {
   principle: [
     'stdin must be YAML, for example:',
@@ -381,8 +352,6 @@ export function renderTermIndexLine(t: YamlMap): string {
   return `${str(t.id)} ${str(t.term)} — ${str(t.definition)}`;
 }
 
-// ---------------------------------------------------------------- conflicts
-
 export const CONFLICT_REASONS = {
   no_rule: 'no recorded relation or meta-principle decides this',
   edge_conflict: 'recorded relations point both ways',
@@ -395,8 +364,6 @@ export const CONFLICT_NEXT = (a: string, b: string): string[] => [
   `Ask the user with these options: ${a} this time; ${a} generally (record a relation); ${b} this time; ${b} generally; only under a condition; revise one of them`,
   'Record the outcome with: principles case draft, and principles relation draft if they chose "generally"',
 ];
-
-// ---------------------------------------------------------------- gate
 
 export const GATE_NEXT = {
   routeRequirement: [

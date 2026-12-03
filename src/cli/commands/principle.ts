@@ -111,7 +111,6 @@ export function principleDraft(args: string[]): CommandResult {
   };
 }
 
-// Loads the record a revise/retire/merge works on and checks it is usable.
 export function loadTarget(registry: Registry, idInput: string, expected: number, kind: 'principle' | 'term' | 'relation', opts: { requireActive?: boolean } = {}): ResolvedRecord {
   const rec = registry.get(idInput, { followMerges: false });
   if (rec.kind !== kind) throw new PrinciplesError('E_USAGE', `${idInput} is a ${rec.kind}, not a ${kind}`);

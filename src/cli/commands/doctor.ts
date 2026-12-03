@@ -41,7 +41,6 @@ function walkAll(dir: string): string[] {
   return out.sort();
 }
 
-// Examines one files source. With `fix`, repairs only what is safe to repair.
 export function scanSource(name: string, root: string, fix: boolean): { issues: Issue[]; fixed: Fixed[] } {
   const issues: Issue[] = [];
   const fixed: Fixed[] = [];
@@ -113,7 +112,7 @@ export function scanAll(config: Config, fix: boolean): { issues: Issue[]; fixed:
   const issues: Issue[] = [];
   const fixed: Fixed[] = [];
   for (const s of sourceConfigs(config)) {
-    if (s.backend === 'json-index') continue; // a derived cache, not a store
+    if (s.backend === 'json-index') continue;
     const r = scanSource(s.name, s.path, fix);
     issues.push(...r.issues);
     fixed.push(...r.fixed);

@@ -1,8 +1,3 @@
-// Builds a synthetic principles store in $HOME for an eval case.
-// Usage (from a case's scaffold.sh): node evals/fixtures/build.ts <fixture>
-// Fixtures: empty, basic, basic-stable, conflict-relation, rejected.
-// Records use fixed ids and a fixed clock so graders can match them.
-
 process.env.PRINCIPLES_FAKE_NOW = '2026-11-29T12:00:00Z';
 
 import { FilesBackend } from '../../src/store/backends/files.ts';
@@ -54,7 +49,6 @@ function main(): void {
     process.exit(2);
   }
 
-  // Same config.yaml and store the `init` command writes.
   init([]);
   const paths = resolvePaths();
   const registry = openRegistry(loadConfig(paths));

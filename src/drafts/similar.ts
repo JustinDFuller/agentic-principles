@@ -1,8 +1,5 @@
 import type { YamlMap } from '../foundation/yaml.ts';
 
-// Cheap near-duplicate detection and slug generation. Both drop the same
-// small stopword list.
-
 export const STOPWORDS = new Set([
   'a', 'an', 'the', 'and', 'or', 'of', 'to', 'in', 'on', 'for', 'with', 'is', 'are', 'be', 'it', 'its', 'as', 'at', 'by',
   'that', 'this', 'than', 'then', 'when', 'over', 'instead', 'from', 'into', 'so', 'do', 'does', 'not', 'if', 'you', 'your',

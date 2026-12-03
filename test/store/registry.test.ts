@@ -160,11 +160,9 @@ test('forwarding is limited to 5 hops', () => {
   const ids = Array.from({ length: 8 }, (_, i) => `P-000000${i + 1}`);
   ids.slice(0, 7).forEach((id, i) => registry.write('principle', merged(id, ids[i + 1]!), null));
   registry.write('principle', principle({ id: ids[7]!, slug: 'end' }), null);
-  // P-0000003 -> ... -> P-0000008 is 5 hops: allowed
   const ok = registry.get('P-0000003');
   assert.equal(ok.entity.id, 'P-0000008');
   assert.equal(ok.forwarded_from.length, 5);
-  // P-0000002 -> ... -> P-0000008 is 6 hops: rejected
   expectCode(() => registry.get('P-0000002'), 'E_INTERNAL');
 });
 

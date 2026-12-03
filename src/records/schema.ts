@@ -3,8 +3,6 @@ import { PrinciplesError } from '../foundation/errors.ts';
 import { isId, type RecordKind } from './ids.ts';
 import type { YamlMap, YamlValue } from '../foundation/yaml.ts';
 
-// ---------------------------------------------------------------- enums
-
 export const SCOPE_LEVELS = ['org', 'user', 'project', 'project_local'] as const;
 export const PRINCIPLE_KINDS = ['principle', 'meta'] as const;
 export const STATUSES = ['active', 'retired', 'superseded', 'merged', 'moved'] as const;
@@ -33,10 +31,6 @@ export const SCHEMAS: Record<RecordKind, string> = {
   relation: 'principles/relation@1',
   case: 'principles/case@1',
 };
-
-// ---------------------------------------------------------------- types
-// Records are plain YAML maps at runtime; these interfaces document the shape
-// that validate() enforces.
 
 export interface Scope { level: ScopeLevel; key: string }
 export interface Quote { text: string; at: string; session?: string }
@@ -149,10 +143,6 @@ export interface Case {
 
 export type AnyRecord = Principle | Term | Relation | Case;
 
-// ---------------------------------------------------------------- key order
-// The writer emits keys in insertion order; canonicalize() reorders a record
-// so files diff stably. Unknown keys are kept, sorted, after the known ones.
-
 interface Order { keys: string[]; children?: Record<string, Order>; items?: Record<string, Order> }
 
 const SCOPE_ORDER: Order = { keys: ['level', 'key'] };
@@ -257,8 +247,6 @@ export function knownTopLevelKeys(kind: RecordKind): string[] {
   return [...ORDERS[kind].keys];
 }
 
-// ---------------------------------------------------------------- validation
-
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const TAG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
@@ -348,7 +336,6 @@ class Checker {
   }
 
   sub(path: string): Checker {
-    // A checker rooted at a list item, sharing this checker's issue list.
     const value = path.endsWith(']') ? this.itemAt(path) : this.get(path);
     const child = new Checker(isPlainMap(value) ? value : {});
     const parent = this;
@@ -551,10 +538,6 @@ export function unknownTopLevelKeys(kind: RecordKind, record: YamlMap): string[]
   known.add('ext');
   return Object.keys(record).filter((k) => !known.has(k));
 }
-
-// ---------------------------------------------------------------- firmness (R8, steered by P-E)
-// New principles start soft. Absolute words or `must` on a workshop principle
-// need a stated reason; this check only finds them, policy decides.
 
 const ABSOLUTE_WORDS = ['always', 'never', 'must', 'every', 'none', 'all', 'nothing', 'everything', 'nobody', 'forbidden', 'mandatory'];
 const ABSOLUTE_RE = new RegExp(`\\b(${ABSOLUTE_WORDS.join('|')})\\b`, 'gi');

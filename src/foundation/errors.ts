@@ -1,6 +1,3 @@
-// Every failure the CLI can report carries a stable code. Skills branch on
-// `errors[0].code`, so codes are part of the public contract.
-
 export type ErrorCode =
   | 'E_USAGE'
   | 'E_INVALID'

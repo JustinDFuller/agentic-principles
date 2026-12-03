@@ -125,10 +125,9 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.deepEqual(sb.run(['checkpoint', 'show', '--session', S3]).env.data.promotions, []);
     record(S3, w);
     const show = sb.run(['checkpoint', 'show', '--session', S3]);
-    // this checkpoint's own confirmation counts as already confirmed
     assert.deepEqual(show.env.data.promotions, [{ id: w, from: 'workshop', to: 'tested', confirmed: 3, sessions: 3 }]);
     assert.match(show.env.data.text, new RegExp(`  Ready to promote: ${w} — 3 confirmed uses → tested$`));
-    assert.deepEqual(show.env.data.firming_offers, []); // at_stable only offers at stable
+    assert.deepEqual(show.env.data.firming_offers, []);
 
     const c = sb.run(['checkpoint', 'commit', '--session', S3, '--approved', '--promote', w]);
     assert.equal(c.status, 0, c.stdout);
@@ -187,7 +186,6 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.deepEqual(sb.ledger().map((e) => [e.id, e.outcome]), [[t, 'corrected']]);
     assert.equal(readJournal(sb.paths(), S1)[0]!.status, 'corrected');
     assert.equal(shown.env.data.maturity.corrections, 1);
-    // already workshop: no reset, no note needed
     record(S1, w);
     const again = sb.run(['checkpoint', 'correct', w, '--session', S1]);
     assert.equal(again.env.data.message, `Noted: ${w} was wrong here`);
@@ -204,7 +202,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
 
   it('session-end with hold keeps entries; pending lists them; a new session sees them', () => {
     record(S1, w, t);
-    assert.equal(sb.run(['pending']).env.data.held_count, 2); // unreviewed counts as pending too
+    assert.equal(sb.run(['pending']).env.data.held_count, 2);
     const end = sb.run(['checkpoint', 'session-end', '--session', S1]);
     assert.equal(end.status, 0, end.stdout);
     assert.deepEqual([end.env.data.policy, end.env.data.held], ['hold', 2]);

@@ -79,5 +79,4 @@ export async function run(argv: string[]): Promise<{ env: Envelope; human: boole
 }
 
 
-// Every command path the dispatcher accepts: "status", "checkpoint show", ...
 export const COMMAND_PATHS: string[] = Object.entries(COMMANDS).flatMap(([k, v]) => (typeof v === 'function' ? [k] : Object.keys(v).map((s) => `${k} ${s}`)));

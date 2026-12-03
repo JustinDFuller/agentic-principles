@@ -1,6 +1,3 @@
-// Latency benchmark for the Claude Code hooks: a store of 200 synthetic
-// principles, each hook spawned as Claude Code would run it.
-//   npm run bench
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

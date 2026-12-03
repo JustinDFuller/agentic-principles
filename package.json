@@ -11,7 +11,7 @@
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "bench": "node scripts/bench-hooks.ts",
-    "eval": "bash scripts/run-evals.sh"
+    "eval": "node scripts/run-evals.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.11",

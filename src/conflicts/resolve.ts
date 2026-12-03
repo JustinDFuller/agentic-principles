@@ -3,10 +3,6 @@ import type { Registry } from '../store/registry.ts';
 import { CONFLICT_NEXT, CONFLICT_REASONS, MARKERS } from '../vocabulary/vocabulary.ts';
 import type { YamlMap } from '../foundation/yaml.ts';
 
-// Conflict resolution (plan section 6). The only inputs are relations and
-// meta-principles found in the store: nothing here decides anything by
-// itself, so an empty store resolves nothing (R5).
-
 export interface ResolveContext {
   tags: string[];
   paths: string[];
@@ -57,8 +53,6 @@ function strList(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
 
-// Evaluates an edge's condition against the context. A note can't be checked
-// by a program, so it makes the edge a matter for the agent's judgment.
 export function evalWhen(when: YamlMap, ctx: ResolveContext): Tri {
   const tags = new Set(ctx.tags.map((t) => t.toLowerCase()));
   const any = strList(when.tags_any);
@@ -79,7 +73,6 @@ function noteOf(e: Edge): string[] {
   return typeof e.when.note === 'string' && e.when.note !== '' ? [e.when.note] : [];
 }
 
-// Shortest path of edge ids from `from` to `to` over `edges`, at most MAX_DEPTH long.
 function pathBetween(edges: Edge[], from: string, to: string): string[] | null {
   const queue: Array<{ at: string; via: string[] }> = [{ at: from, via: [] }];
   const seen = new Set([from]);
@@ -101,8 +94,6 @@ function pathBetween(edges: Edge[], from: string, to: string): string[] | null {
 
 type Vote = 'A' | 'B' | 'abstain' | 'ask';
 
-// `next` is what the agent does with the result: nothing for a resolution,
-// ask the user otherwise.
 export function resolveConflict(registry: Registry, aInput: string, bInput: string, ctx: ResolveContext): { data: ResolveResult; next: string[] } {
   const data = decide(registry, aInput, bInput, ctx);
   if (data.result === 'resolved') {
@@ -176,11 +167,9 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
     message: `${MARKERS.conflict(A, B)} — ${text}`,
   });
 
-  // 1. The user decides a tension case by case.
   const between = edges.filter((e) => (e.from === A && e.to === B) || (e.from === B && e.to === A));
   if (between.some((e) => e.type === 'tension')) return open('needs_judgment', 'tension', CONFLICT_REASONS.tension);
 
-  // 2. Direct precedes edges whose conditions hold.
   const kept = between.filter((e) => e.type === 'precedes' && evalWhen(e.when, ctx) !== 'false');
   const aOver = kept.filter((e) => e.from === A);
   const bOver = kept.filter((e) => e.from === B);
@@ -197,7 +186,6 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
     return resolved(win.from, [win.id], false, noteOf(win));
   }
 
-  // 3. A chain of unconditional (or satisfied) precedes edges.
   const live = edges.filter((e) => e.type === 'precedes' && evalWhen(e.when, ctx) === 'true');
   const ab = pathBetween(live, A, B);
   const ba = pathBetween(live, B, A);
@@ -205,7 +193,6 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
   if (ab !== null) return resolved(A, ab, true, []);
   if (ba !== null) return resolved(B, ba, true, []);
 
-  // 4. The user's meta-principles, tier by tier.
   const refines = edges.filter((e) => e.type === 'refines');
   const metas = registry
     .list('principle')
@@ -254,7 +241,7 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
     const left = new Set(remaining.map((m) => String(m.id)));
     const layer = remaining.filter((m) => !metaEdges.some((e) => e.to === String(m.id) && e.from !== e.to && left.has(e.from)));
     if (layer.length === 0) {
-      tiers.push(remaining); // a cycle: these go last
+      tiers.push(remaining);
       break;
     }
     tiers.push(layer);
@@ -272,6 +259,5 @@ function decide(registry: Registry, aInput: string, bInput: string, ctx: Resolve
     if (forB.length > 0) return resolved(B, forB, false, []);
   }
 
-  // 5. Nothing decides it: the user does.
   return open('unresolved', 'no_rule', CONFLICT_REASONS.no_rule);
 }

@@ -26,7 +26,7 @@ test('normalizeId rejects garbage', () => {
   assert.equal(normalizeId('X-1234567'), null);
   assert.equal(normalizeId('P-123'), null);
   assert.equal(normalizeId('P-12345678'), null);
-  assert.equal(normalizeId('P-ABCDEFU'), null); // U is not Crockford
+  assert.equal(normalizeId('P-ABCDEFU'), null);
   assert.equal(normalizeId(''), null);
 });
 

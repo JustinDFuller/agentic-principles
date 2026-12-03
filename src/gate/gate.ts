@@ -8,9 +8,6 @@ import { getSetting } from '../settings/settings.ts';
 import { jaccard, tokens } from '../drafts/similar.ts';
 import { GATE_NEXT, MARKERS } from '../vocabulary/vocabulary.ts';
 
-// The gate turns a trigger into one action, applying the autonomy settings so
-// a small model doesn't have to (plan section 8).
-
 export const TRIGGERS = ['correction', 'preference', 'fork', 'default_mismatch', 'conflict', 'boundary'] as const;
 export type Trigger = (typeof TRIGGERS)[number];
 
@@ -130,16 +127,12 @@ export function runGate(registry: Registry, config: Config, input: GateInput, pa
     next = [GATE_NEXT.skill, GATE_NEXT.draft(input.session), GATE_NEXT.present, GATE_NEXT.recommend];
   }
 
-  // A session the harness reports as unattended is headless even without the flag.
-  // A missing session file means it is not known to be unattended.
   const unattended = paths !== undefined && loadSession(paths, input.session)?.attended === false;
   if (unattended) data.unattended = true;
   if (input.headless === true || unattended) {
     const headless = String(getSetting(config, 'ask.headless'));
     if (headless === 'halt') {
       if (input.trigger === 'correction' || input.trigger === 'preference') {
-        // The user already said what they want for this case; only the
-        // question of keeping it as a principle waits for the end of the reply.
         data.ask_at_end = true;
         next = [next[0]!, GATE_NEXT.askAtEnd, ...next.slice(1)];
       } else {

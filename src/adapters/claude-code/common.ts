@@ -4,10 +4,6 @@ import { loadConfig, openRegistry, resolvePaths, type Config, type Paths } from 
 import { sessionTag } from '../../records/ids.ts';
 import type { Registry } from '../../store/registry.ts';
 
-// Shared by the Claude Code hook handlers. Each handler returns the exact
-// text to print on stdout (or undefined for nothing); hook.ts does the
-// printing and makes every failure silent.
-
 export interface HookInput {
   session_id?: string;
   source?: string;
@@ -25,8 +21,6 @@ export function parseHookInput(raw: string): HookInput {
   return v as HookInput;
 }
 
-// Where the plugin lives: CLAUDE_PLUGIN_ROOT, else the directory of the
-// launcher that is running.
 export function pluginRoot(env: NodeJS.ProcessEnv = process.env): string {
   const root = env.CLAUDE_PLUGIN_ROOT;
   if (root !== undefined && root !== '') return root;

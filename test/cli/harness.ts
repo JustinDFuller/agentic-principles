@@ -54,7 +54,6 @@ export class Sandbox {
     return r;
   }
 
-  // Drafts and commits a principle; returns its id.
   commitPrinciple(statement = 'Prefer deleting dead code over hiding it behind flags.', extra = ''): string {
     const d = this.run(
       ['principle', 'draft'],
@@ -78,8 +77,6 @@ export class Sandbox {
     return this.registry().readLedger();
   }
 
-  // Test-only shortcut: set a principle's maturity directly, as a long track
-  // record would have.
   setMaturity(id: string, maturity: string): void {
     const registry = this.registry();
     const rec = registry.get(id);

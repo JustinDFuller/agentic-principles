@@ -1,15 +1,9 @@
-// The compact protocol card that a harness adapter injects at session start.
-// It is the short form of PROTOCOL.md: enough for a small model to follow every
-// turn, with the full document one read away. It states requirements only; the
-// user's principles reach the model through the index and per-prompt
-// injection, never through this text (R5, P-C).
-
 export interface ProtocolCardInput {
-  cli: string; // absolute path to the principles CLI
-  session: string; // S- tag
-  protocolPath: string; // absolute path to PROTOCOL.md
-  newSkill?: string; // harness-specific name of the elicitation skill
-  legend?: string; // harness-specific way for the user to see the legend
+  cli: string;
+  session: string;
+  protocolPath: string;
+  newSkill?: string;
+  legend?: string;
 }
 
 export function renderProtocolCard(i: ProtocolCardInput): string {
@@ -30,8 +24,6 @@ export function renderProtocolCard(i: ProtocolCardInput): string {
     '7. You can ask the user only if the AskUserQuestion tool is in your tool list. Without it (claude -p, subagents, evals), pass --headless to gate. When data.halt is true, do not answer or decide the question yourself: your whole reply is the Principle check.',
   ].join('\n') + legend;
 }
-
-// ---------------------------------------------------------------- hook texts
 
 export function renderUnattendedNotice(): string {
   return 'This session is unattended: no one can answer questions. At a fork that depends on values or taste, do not decide it yourself: the gate will tell you to halt, and your whole reply is then the Principle check. After a correction or a stated preference, do what the user said, record nothing, and end with the Principle check.';

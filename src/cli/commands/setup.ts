@@ -78,7 +78,6 @@ export function status(args: string[]): CommandResult {
     try {
       storeId = new FilesBackend({ root: path, role: s.role }).describe().store_id;
     } catch {
-      // doctor reports a missing SOURCE.yaml
     }
     return { name: s.name, role: s.role, scope: s.scope, path, exists: existsSync(path), store_id: storeId };
   });

@@ -28,8 +28,6 @@ export interface CheckpointEntry extends JournalEntry {
   statement: string;
 }
 
-// The entries a checkpoint asks about: this session's unreviewed ones, plus
-// held ones from any session, oldest session first.
 export function neededEntries(paths: Paths, tag: string): JournalEntry[] {
   const held: JournalEntry[] = [];
   for (const t of journalSessions(paths)) {
@@ -44,8 +42,6 @@ function hasConfirmed(ledger: readonly LedgerEvent[], e: Pick<JournalEntry, 'ses
   return ledger.some((l) => l.outcome === 'confirmed' && l.session === e.session && l.id === e.id && l.mv === e.mv);
 }
 
-// Events that confirming `entries` would add to the ledger (none for a use
-// the ledger already holds as confirmed).
 function confirmEvents(entries: JournalEntry[], ledger: readonly LedgerEvent[], at: string): LedgerEvent[] {
   const out: LedgerEvent[] = [];
   for (const e of entries) {
@@ -55,8 +51,6 @@ function confirmEvents(entries: JournalEntry[], ledger: readonly LedgerEvent[], 
   return out;
 }
 
-// Which active principles would be eligible for promotion if `extra` events
-// were already in the ledger.
 function promotionsWith(registry: Registry, ledger: readonly LedgerEvent[], extra: LedgerEvent[], thresholds: Thresholds): Promotion[] {
   const all = [...ledger, ...extra];
   const out: Promotion[] = [];
@@ -89,7 +83,6 @@ export function buildCheckpoint(ctx: Ctx, tag: string, opts: { markShown?: boole
       try {
         statement = String(registry.get(e.id).entity.statement ?? '');
       } catch {
-        // a principle that has since vanished is shown without its wording
       }
       statements.set(e.id, statement);
     }
@@ -99,8 +92,6 @@ export function buildCheckpoint(ctx: Ctx, tag: string, opts: { markShown?: boole
 
   const ledger = registry.readLedger();
   const thresholds = thresholdsFrom(config);
-  // Uses confirmed in this checkpoint count as if already confirmed; the
-  // evidence ignores any whose meaning version is no longer current.
   const assumed = confirmEvents(needed, ledger, now());
   const promotions = promotionsWith(registry, ledger, assumed, thresholds);
   const firming = String(getSetting(config, 'strength.firming'));
@@ -156,7 +147,6 @@ export function commitCheckpoint(ctx: Ctx, tag: string, opts: { promote: string[
   const ledger = registry.readLedger();
   const events = confirmEvents(entries, ledger, now());
 
-  // Validate every promotion before changing anything.
   const thresholds = thresholdsFrom(config);
   const eligible = new Map(promotionsWith(registry, ledger, events, thresholds).map((p) => [p.id, p]));
   const wanted = new Set<string>();
@@ -234,8 +224,6 @@ export interface SessionEndResult {
   discarded: number;
 }
 
-// Must finish inside the SessionEnd budget: it reads only this session's
-// journal, and the ledger only when committing.
 export function endSession(ctx: Ctx, tag: string): SessionEndResult {
   const { paths, config, registry } = ctx;
   const policy = String(getSetting(config, 'checkpoint.unreviewed_at_session_end'));

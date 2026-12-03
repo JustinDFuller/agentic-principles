@@ -41,7 +41,6 @@ describe('maturity evidence', () => {
     const p = principle({ meaning_version: 2 });
     const events = [...ev(5, { mv: 1 }), ...ev(5, { id: 'P-0000002' }), ...ev(5, { mv: 2, outcome: 'unchallenged' })];
     assert.deepEqual(maturityEvidence(p, events, T), { confirmed: 0, sessions: 0, corrections: 0, eligible_for: null });
-    // an old correction doesn't block the new meaning either
     const old = [...ev(3, { mv: 2 }), { at: '2026-11-29T12:00:00Z', session: 'S-0000009', id: 'P-0000001', mv: 1, outcome: 'corrected' as const }];
     assert.equal(maturityEvidence(p, old, T).eligible_for, 'tested');
   });

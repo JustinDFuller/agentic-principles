@@ -6,19 +6,13 @@ import { PREFIXES, RECORD_KINDS, didYouMean, generateId, normalizeId, recordKind
 import type { Scope, ScopeLevel } from '../records/schema.ts';
 import type { YamlMap } from '../foundation/yaml.ts';
 
-// Composes several sources into one view: routes writes to the scope's
-// primary, merges reads, follows merge forwarding, and reports collisions and
-// divergence. Index-role sources are derived caches: they serve list() for the
-// source they index while fresh, and are never written directly. Untrusted
-// sources are ignored entirely.
-
 export interface SourceConfig {
   name: string;
   backend: 'files' | 'json-index';
   role: SourceRole;
   scope: { level: ScopeLevel; key?: string };
-  indexes?: string; // for an index source: the name of the source it caches
-  path: string; // absolute; "~/" is expanded by the caller
+  indexes?: string;
+  path: string;
   trusted: boolean;
 }
 
@@ -53,8 +47,6 @@ function lineageKey(rec: StoredRecord): string {
 
 export class Registry {
   private readonly sources: RegistrySource[];
-  // Primary fingerprints are a directory walk, so each is computed once per
-  // registry and dropped whenever this registry writes.
   private readonly fingerprints = new Map<RegistrySource, string>();
 
   constructor(sources: RegistrySource[]) {
@@ -92,9 +84,6 @@ export class Registry {
     return fp;
   }
 
-  // Serves a list from the index while its fingerprint matches the primary's;
-  // otherwise reads the primary and refreshes the index. A failed rebuild
-  // never fails the read.
   private recordsFrom(source: RegistrySource, kind: RecordKind, filter?: ListFilter): StoredRecord[] {
     const idx = this.indexFor(source);
     if (idx === null) return source.backend.list(kind, filter);
@@ -109,12 +98,10 @@ export class Registry {
     try {
       idx.index.rebuild(all, fp);
     } catch {
-      // best effort
     }
     return filterRecords(all, kind, filter);
   }
 
-  // Forces every index to be rebuilt from its primary.
   rebuildIndexes(): Array<{ index: string; indexes: string; records: number; path: string }> {
     const out: Array<{ index: string; indexes: string; records: number; path: string }> = [];
     for (const source of this.readable()) {
@@ -129,7 +116,6 @@ export class Registry {
     return out;
   }
 
-  // Sources that serve reads: everything trusted except indexes.
   private readable(): RegistrySource[] {
     return this.sources.filter((s) => s.config.role !== 'index');
   }
@@ -170,10 +156,7 @@ export class Registry {
     });
   }
 
-  // Picks the winning hit among the hits for one id (no forwarding).
   private resolveHits(id: string, kind: RecordKind, hits: Hit[]): ResolvedRecord {
-    // Records that failed validation have no trustworthy lineage, so they take
-    // part in lineage and winner selection only when nothing valid exists.
     const valid = hits.filter((h) => h.record.valid);
     const candidates = valid.length > 0 ? valid : hits;
 
@@ -266,7 +249,6 @@ export class Registry {
     return current;
   }
 
-  // A colliding id is returned marked invalid with a "collision:" warning instead of throwing, so one bad record cannot break listings (callers skip invalid records; doctor reports them).
   list(kind: RecordKind, filter?: ListFilter): ResolvedRecord[] {
     const byId = new Map<string, Hit[]>();
     for (const source of this.readable()) {
@@ -316,11 +298,7 @@ export class Registry {
     return { ...result, source: target.config.name };
   }
 
-  // v1 does not mirror. When mirrors and indexes are added, this pushes the
-  // written snapshot to every `mirror` source with the same scope (best effort,
-  // via an outbox) and refreshes indexes. Failures must never fail the write.
   private fanOut(_primary: RegistrySource, _kind: RecordKind, _entity: YamlMap, _result: PutResult): void {
-    // intentionally a no-op in v1
   }
 
   appendLedger(level: ScopeLevel, events: LedgerEvent[]): void {

@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Launcher: checks the Node version, then runs src/cli/main.ts. Plain JS that
-// parses as either CommonJS or ESM, so it does not depend on package "type".
+// This file is plain JavaScript that parses as either CommonJS or ESM, so it works whatever package "type" says.
 const [major = 0, minor = 0] = process.versions.node.split('.').map(Number);
 if (major < 22 || (major === 22 && minor < 18)) {
   process.stdout.write(

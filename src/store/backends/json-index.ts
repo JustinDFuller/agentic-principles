@@ -7,10 +7,6 @@ import type { Scope } from '../../records/schema.ts';
 import type { YamlMap } from '../../foundation/yaml.ts';
 import type { Backend, Capabilities, LedgerEvent, ListFilter, PutInput, PutResult, SourceDescription, SourceRole, StoredRecord } from './backend.ts';
 
-// A derived, read-optimized cache of another source's records. It is
-// bookkeeping: it can be deleted at any time and rebuilt from the primary. It
-// is only fresh while its stored fingerprint matches the primary's.
-
 export const INDEX_FORMAT_VERSION = 1;
 
 const CAPABILITIES: Capabilities = {
@@ -39,8 +35,6 @@ export interface JsonIndexOptions {
   role?: SourceRole;
 }
 
-// Same semantics as FilesBackend.list, so serving from the index never
-// changes what a caller sees.
 export function filterRecords(records: StoredRecord[], kind: RecordKind, filter: ListFilter = {}): StoredRecord[] {
   return records
     .filter((r) => r.kind === kind)
@@ -76,7 +70,6 @@ export class JsonIndexBackend implements Backend {
         this.loaded = { fingerprint: parsed.fingerprint, built_at: String(parsed.built_at ?? ''), records: parsed.records };
       }
     } catch {
-      // a damaged cache is the same as no cache; the next read rebuilds it
     }
     return this.loaded;
   }
@@ -112,8 +105,6 @@ export class JsonIndexBackend implements Backend {
     return [];
   }
 
-  // The index has no store of its own to hash; this is the fingerprint it was
-  // built against, or '' when there is no usable index.
   fingerprint(): string {
     return this.indexedFingerprint() ?? '';
   }

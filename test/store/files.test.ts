@@ -99,7 +99,6 @@ test('renaming the slug moves the file', () => {
   assert.ok(!existsSync(join(store(), r1.locator)), 'old file should be gone');
   assert.ok(existsSync(join(store(), r2.locator)));
   assert.equal(backend.list('principle').length, 1);
-  // a fresh backend sees the same single record
   assert.equal(new FilesBackend({ root: store() }).list('principle').length, 1);
 });
 
@@ -218,7 +217,6 @@ test('file content is byte-stable when the same entity is put twice', () => {
   const normalize = (t: string): string => t.replace(/^version: \d+$/m, 'version: N');
   assert.equal(normalize(text2), normalize(text1));
   assert.match(text2, /^version: 2$/m);
-  // canonical key order regardless of input order
   const shuffled = Object.fromEntries(Object.entries(principle()).reverse());
   const r3 = backend.put({ kind: 'principle', entity: shuffled }, 2);
   assert.equal(normalize(readFileSync(join(store(), r3.locator), 'utf8')), normalize(text1));

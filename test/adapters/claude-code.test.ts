@@ -172,7 +172,6 @@ describe('claude-code hooks', () => {
         const a = setup();
         const b = second();
         start();
-        // Only the first one matches this prompt, so only it is injected.
         sb.run(['relevant', '--session', TAG, '--top-k', '1'], 'Should I delete this dead code?');
         const ctx = ctxOf(hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' }));
         assert.ok(ctx.includes('Between these principles:'));

@@ -26,7 +26,6 @@ export function resolveCmd(args: string[]): CommandResult {
   return { data: { ...data }, next };
 }
 
-// An unsettled conflict is remembered for the Stop hook; a resolved one is forgotten.
 function trackConflict(paths: Paths, session: string, a: string, b: string, result: string): void {
   if (result === 'resolved') clearConflict(paths, session, a, b);
   else recordConflict(paths, session, a, b);

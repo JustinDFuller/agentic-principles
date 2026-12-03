@@ -63,7 +63,6 @@ describe('gate and resolve (CLI)', () => {
     assert.equal(r.env.data.action, 'none');
     assert.equal(r.env.data.reason, 'rejected before');
     assert.deepEqual(r.env.data.rejected, { case: c.env.data.id, decision: 'Always limit commit messages to 50 characters.' });
-    // unrelated words are not blocked
     assert.equal(gate('preference', 'Use tabs in Makefiles').env.data.action, 'elicit');
   });
 
@@ -101,7 +100,6 @@ describe('gate and resolve (CLI)', () => {
     assert.equal(r.env.next[0], 'Use the Skill tool now to run the principles:new skill, and follow its steps');
     assert.equal(r.env.next[1], `Draft it: principles principle draft --session ${S1}`);
     assert.equal(r.env.data.target, undefined);
-    // a correction with nothing to revise is also a new principle
     assert.equal(gate('correction', 'No, tabs please').env.data.mode, 'create');
   });
 
@@ -125,7 +123,6 @@ describe('gate and resolve (CLI)', () => {
     assert.equal(gate('fork', 'tabs').env.data.halt, undefined);
     assert.equal(gate('boundary', 'tabs', '--headless').env.data.halt, true);
 
-    // correction and preference: the user already decided this case, so do not halt
     for (const trigger of ['correction', 'preference']) {
       const end = gate(trigger, 'tabs', '--headless');
       assert.equal(end.env.data.action, 'elicit');
@@ -141,7 +138,6 @@ describe('gate and resolve (CLI)', () => {
     set('ask.headless', 'apply_only');
     const apply = gate('preference', 'tabs', '--headless');
     assert.deepEqual([apply.env.data.action, apply.env.data.reason], ['none', 'headless apply_only']);
-    // applying an existing principle needs no one to answer
     assert.equal(gate('preference', 'Should I keep the feature flag?', '--headless').env.data.action, 'apply_existing');
   });
 

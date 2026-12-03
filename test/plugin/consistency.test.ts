@@ -9,9 +9,6 @@ const ROOT = resolve(import.meta.dirname, '..', '..');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
 const skills = readdirSync(join(ROOT, 'skills')).map((d) => `skills/${d}/SKILL.md`);
 
-// Things the architect's text mentions that the CLI does not have (reported,
-// not edited). Remove an entry when the CLI gains it; the test fails if an
-// entry turns out to be unnecessary.
 const KNOWN_MISSING: string[] = [];
 
 describe('plugin consistency', () => {
@@ -40,8 +37,6 @@ describe('plugin consistency', () => {
     for (const s of skills) assert.match(read(s), /^---\n(?:[^\n]*\n)*?description: ".+"\n(?:[^\n]*\n)*?---\n/, s);
   });
 
-  // Command phrases: inline code spans and fenced lines (or the card source)
-  // that start with "principles " or "${CLAUDE_PLUGIN_ROOT}/principles ".
   const flagsKnown = new Set<string>(['human']);
   for (const f of readdirSync(join(ROOT, 'src/cli/commands'))) {
     for (const m of readFileSync(join(ROOT, 'src/cli/commands', f), 'utf8').matchAll(/['"]?([a-z][a-z-]*)['"]?: \{ type: '(?:string|boolean)'/g)) flagsKnown.add(m[1]!);

@@ -3,10 +3,6 @@ import { getSetting } from '../settings/settings.ts';
 import type { Config } from '../store/config.ts';
 import type { YamlMap } from '../foundation/yaml.ts';
 
-// Maturity is computed from the ledger, never stored as a counter. Only
-// confirmed uses at the principle's current meaning count, so a semantic
-// revision starts the evidence again.
-
 export interface Thresholds {
   tested: { confirmed_uses: number };
   stable: { confirmed_uses: number; sessions: number };

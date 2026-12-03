@@ -1,10 +1,6 @@
 import { readStdin } from '../../cli/common.ts';
 import { hookCtx, parseHookInput } from './common.ts';
 
-// `principles hook <event> --harness claude-code [--timing]`. Never prints an
-// envelope, and fails open: any error leaves stdout empty and exits 0, so a
-// broken store can never block the user's session.
-
 type Handler = (ctx: ReturnType<typeof hookCtx>) => string | undefined;
 
 const EVENTS: Record<string, () => Promise<Handler>> = {

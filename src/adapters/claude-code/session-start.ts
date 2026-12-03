@@ -14,7 +14,6 @@ export function sessionStart({ input, paths, tag }: HookCtx): string | undefined
   const attended = attendedFromEnv(process.env);
   startSession(paths, tag, source, attended);
 
-  // Not set up: say so once per fresh start, and create nothing under home.
   if (!isInitialized(paths)) {
     if (source !== 'startup') return undefined;
     return hookJson({ systemMessage: MESSAGES.notSetUp, hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: renderNotSetUpNotice() } });
@@ -37,7 +36,7 @@ export function sessionStart({ input, paths, tag }: HookCtx): string | undefined
     index = renderIndex(active, Math.max(0, budget)).text;
   }
   let text = join(index);
-  if (text.length > max) text = join(''); // the card is never truncated; the index goes first
+  if (text.length > max) text = join('');
   if (text.length > max) throw new Error(`session start context is ${text.length} chars, over the ${max} limit`);
   return hookJson({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } });
 }

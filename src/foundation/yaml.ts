@@ -1,22 +1,5 @@
 import { PrinciplesError } from './errors.ts';
 
-// A strict YAML subset, so store files stay human-editable without a
-// third-party parser.
-//
-// Supported:
-//   - block mappings and block sequences, indented with spaces (no tabs)
-//   - a sequence directly under its key at the same indent (`key:\n- item`)
-//   - plain scalars, double-quoted scalars (escapes \" \\ \n \t \r \uXXXX), single-quoted scalars ('' escape)
-//   - integers, null (`null` or `~`), booleans (`true` / `false`)
-//   - literal block scalars `|` (clip) and `|-` (strip)
-//   - the empty collections `[]` and `{}`
-//   - single-line flow lists of scalars on input, e.g. [a, "b c"] (the writer always emits block lists)
-//   - full-line comments (ignored, not preserved)
-// Rejected with E_YAML (never misparsed):
-//   - flow mappings and nested flow collections, anchors, aliases, tags, folded `>` scalars
-//   - inline comments and plain scalars containing ": " or " #"
-//   - duplicate keys, tabs in indentation, multi-line quoted scalars
-
 export type YamlValue = string | number | boolean | null | YamlValue[] | { [key: string]: YamlValue };
 export type YamlMap = { [key: string]: YamlValue };
 
@@ -24,9 +7,9 @@ const KEY_RE = /^[A-Za-z_][A-Za-z0-9_.\-]*$/;
 const RESERVED_PLAIN = new Set(['true', 'false', 'null', '~', 'yes', 'no', 'on', 'off', 'y', 'n']);
 
 interface Line {
-  no: number; // 1-based source line number
+  no: number;
   indent: number;
-  text: string; // content after indentation
+  text: string;
   raw: string;
 }
 
@@ -88,10 +71,10 @@ class Parser {
       override = undefined;
       if (line === null || line.indent < indent) return out;
       if (line.indent > indent) fail(line.no, 'unexpected indentation');
-      if (isSeqItem(line.text)) return out; // a sibling sequence belongs to the caller
+      if (isSeqItem(line.text)) return out;
       const kv = splitKeyValue(line);
       if (Object.prototype.hasOwnProperty.call(out, kv.key)) fail(line.no, `duplicate key "${kv.key}"`);
-      this.i++; // consume the key line
+      this.i++;
       out[kv.key] = this.parseValueAfterKey(kv.rest, line);
     }
   }
@@ -123,7 +106,6 @@ class Parser {
       }
       if (content.startsWith('- ') || content === '-') fail(line.no, 'nested sequences on one line are not supported');
       if (looksLikeKeyValue(content)) {
-        // `- key: value` starts a mapping whose keys align with `key`.
         const virtual: Line = { no: line.no, indent: indent + 2, text: content, raw: line.raw };
         out.push(this.parseMapping(indent + 2, virtual));
         continue;
@@ -148,8 +130,6 @@ class Parser {
       collected.push({ no: this.i + 1, raw });
       this.i++;
     }
-    // Trailing blank lines belong to the document, not the scalar body, except
-    // that `|` keeps exactly one final newline.
     while (collected.length > 0 && collected[collected.length - 1]!.raw.trim() === '') {
       collected.pop();
     }
@@ -212,7 +192,6 @@ function parseScalar(text: string, lineNo: number): YamlValue {
   return text;
 }
 
-// A single-line flow sequence of scalars, e.g. `[a, "b, c", 3]`.
 function parseFlowSequence(text: string, lineNo: number): YamlValue[] {
   const inner = text.slice(1, -1);
   if (inner.trim() === '') return [];
@@ -314,8 +293,6 @@ export function parseYaml(src: string): YamlMap {
   return new Parser(src).parseDocument();
 }
 
-// ---------------------------------------------------------------- writer
-
 function canBePlain(s: string): boolean {
   return /^[A-Za-z_][A-Za-z0-9_.\-\/]*$/.test(s) && !RESERVED_PLAIN.has(s.toLowerCase());
 }
@@ -337,10 +314,10 @@ function quote(s: string): string {
 
 function blockStyle(s: string): '|' | '|-' | null {
   if (!s.includes('\n')) return null;
-  if (s.startsWith(' ') || s.startsWith('\n')) return null; // indentation would be misread
+  if (s.startsWith(' ') || s.startsWith('\n')) return null;
   if (/[\t\r]/.test(s) || /[\u0000-\u0008\u000b-\u001f\u007f]/.test(s)) return null;
   if (s.endsWith('\n\n')) return null;
-  if (s.split('\n').some((l) => /\s+$/.test(l))) return null; // trailing spaces don't survive editors
+  if (s.split('\n').some((l) => /\s+$/.test(l))) return null;
   return s.endsWith('\n') ? '|' : '|-';
 }
 
@@ -400,7 +377,6 @@ function writeSequence(items: YamlValue[], indent: number, out: string[]): void 
   const pad = ' '.repeat(indent);
   for (const item of items) {
     if (isMap(item) && Object.keys(item).length > 0) {
-      // First key shares the "- " line; the rest align under it.
       const sub: string[] = [];
       writeMapping(item, indent + 2, sub);
       out.push(`${pad}- ${sub[0]!.slice(indent + 2)}`);
@@ -426,8 +402,6 @@ export function stringifyYaml(m: YamlMap): string {
   return out.length === 0 ? '' : `${out.join('\n')}\n`;
 }
 
-// ---------------------------------------------------------------- front matter
-
 export interface FrontMatterDoc {
   data: YamlMap;
   body: string;
@@ -445,7 +419,6 @@ export function parseFrontMatter(src: string): FrontMatterDoc {
     const data = parseYaml(yaml);
     return { data, body: after.replace(/^\n/, '') };
   } catch (e) {
-    // Report line numbers relative to the file, not the front matter block.
     if (e instanceof PrinciplesError && typeof e.details.line === 'number') {
       const line = (e.details.line as number) + 1;
       throw new PrinciplesError('E_YAML', e.message.replace(/^line \d+/, `line ${line}`), {
