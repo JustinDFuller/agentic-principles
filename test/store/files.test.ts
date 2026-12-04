@@ -187,6 +187,15 @@ test('ledger: append, read, and monthly split', () => {
   assert.deepEqual(new FilesBackend({ root: join(root, 'missing') }).readStream('ledger'), []);
 });
 
+test('ledger: an append to a month file with no final newline keeps both events', () => {
+  backend.append('ledger', [{ at: '2026-11-01T01:00:00Z', id: 'P-0000001', mv: 1, outcome: 'confirmed' }]);
+  const path = join(store(), 'ledger', '2026-11.jsonl');
+  writeFileSync(path, readFileSync(path, 'utf8').replace(/\n$/, ''));
+  backend.append('ledger', [{ at: '2026-11-15T01:00:00Z', id: 'P-0000002', mv: 2, outcome: 'unchallenged' }]);
+  assert.match(readFileSync(path, 'utf8'), /\n$/);
+  assert.deepEqual(backend.readStream('ledger').map((e) => e.id), ['P-0000001', 'P-0000002']);
+});
+
 test('file content is byte-stable when the same entity is put twice', () => {
   const r1 = backend.put({ kind: 'principle', entity: principle(), body: 'Notes.\n' }, null);
   const text1 = readFileSync(join(store(), r1.locator), 'utf8');

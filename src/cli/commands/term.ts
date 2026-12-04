@@ -7,7 +7,7 @@ import { describeChange } from '../../vocabulary/vocabulary.ts';
 import type { YamlMap, YamlValue } from '../../foundation/yaml.ts';
 import { asList, asMap, onlyKeys, openStore, parseCmd, parseInput, readStdin, requireText, requireVersion, sessionFlag, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
-import { PLACEHOLDER, buildQuotes, commitNext, renderCard, stable, truncateSummary } from '../records.ts';
+import { PLACEHOLDER, buildQuotes, commitNext, renderDraftCard, stable, truncateSummary } from '../records.ts';
 import { loadTarget, raiseMultiline } from './principle.ts';
 
 const SEMANTIC_FIELDS = ['term', 'definition', 'includes', 'excludes'];
@@ -63,7 +63,7 @@ export function termDraft(args: string[]): CommandResult {
   delete entity.id;
   const draft = createDraft(paths, { op: 'create', kind: 'term', entity, ...(session !== undefined ? { session } : {}) });
   return {
-    data: { token: draft.token, op: 'create', kind: 'term', card: renderCard('term', entity, registry, draft.token), expires_at: draft.expires_at },
+    data: { token: draft.token, op: 'create', kind: 'term', card: renderDraftCard(draft, registry), expires_at: draft.expires_at },
     next: commitNext(draft.token, config),
   };
 }
@@ -129,7 +129,7 @@ export function termRevise(args: string[]): CommandResult {
     ...(session !== undefined ? { session } : {}),
   });
   return {
-    data: { token: draft.token, op: 'revise', change, changed_fields: changed, card: renderCard('term', next, registry, draft.token), expires_at: draft.expires_at },
+    data: { token: draft.token, op: 'revise', change, changed_fields: changed, card: renderDraftCard(draft, registry), expires_at: draft.expires_at },
     next: commitNext(draft.token, config),
   };
 }

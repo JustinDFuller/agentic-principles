@@ -1,10 +1,10 @@
 import { openStore } from '../../cli/common.ts';
 import { openDrafts } from '../../drafts/drafts.ts';
-import { readJournal, recordApplied } from '../../checkpoints/journal.ts';
+import { partitionActive, readJournal, recordApplied } from '../../checkpoints/journal.ts';
 import { buildCheckpoint } from '../../checkpoints/checkpoint.ts';
 import { renderStopCheckpointReason, renderStopConflictReason, renderStopDraftReason } from '../../vocabulary/protocol-card.ts';
 import { ensureSession } from '../../sessions/sessions.ts';
-import { CHECKPOINT_MESSAGES, MARKERS, citedPrincipleIds } from '../../vocabulary/vocabulary.ts';
+import { CHECKPOINT_MESSAGES, MARKERS, MESSAGES, citedPrincipleIds } from '../../vocabulary/vocabulary.ts';
 import { cliPath, hookJson, isInitialized, type HookCtx } from './common.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
 
@@ -14,9 +14,10 @@ export function stop({ input, paths, tag }: HookCtx): string | undefined {
   const message = input.last_assistant_message;
   const { config, registry } = openStore(paths);
   const session = ensureSession(paths, tag);
-  const cited = citedPrincipleIds(message);
-  if (cited.length > 0) recordApplied(registry, config, paths, tag, cited, undefined, session.injected_meaning);
-  if (input.stop_hook_active === true) return undefined;
+  const { active, inactive } = partitionActive(registry, citedPrincipleIds(message));
+  if (active.length > 0) recordApplied(registry, config, paths, tag, active, undefined, session.injected_meaning);
+  const notice = inactive.length > 0 ? hookJson({ systemMessage: MESSAGES.notRecorded(inactive) }) : undefined;
+  if (input.stop_hook_active === true) return notice;
   const since = session.turn_started_at;
   const block = (reason: string): string => hookJson({ decision: 'block', reason });
 
@@ -51,5 +52,5 @@ export function stop({ input, paths, tag }: HookCtx): string | undefined {
       );
     }
   }
-  return undefined;
+  return notice;
 }

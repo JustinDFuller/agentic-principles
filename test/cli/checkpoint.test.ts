@@ -104,6 +104,17 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.deepEqual([shown.entries.length, shown.due], [1, true]);
   });
 
+  it('correct without --approved needs the user (exit 5) and leaves the entry pending', () => {
+    record(S1, t);
+    const r = sb.run(['checkpoint', 'correct', t, '--session', S1, '--checkpoint', cp(S1)], 'That was too broad here.');
+    assert.equal(r.status, 5);
+    assert.equal(r.env.errors[0]!.code, 'E_NEEDS_USER');
+    assert.equal(sb.ledger().length, 0);
+    assert.equal(sb.run(['show', t]).env.data.record.maturity, 'tested');
+    const shown = sb.run(['checkpoint', 'show', '--session', S1]).env.data;
+    assert.deepEqual([shown.entries.length, shown.due], [1, true]);
+  });
+
   it('commit confirms uses once each, honours --except, and never duplicates ledger events', () => {
     record(S1, w, t);
     const first = sb.run(['checkpoint', 'commit', '--session', S1, '--checkpoint', cp(S1), '--approved', '--except', t]);
@@ -188,7 +199,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
 
   it('correct resets a tested principle to workshop, logs it, and asks what was wrong', () => {
     record(S1, t);
-    const r = sb.run(['checkpoint', 'correct', t, '--session', S1, '--checkpoint', cp(S1)], 'That was too broad here.');
+    const r = sb.run(['checkpoint', 'correct', t, '--session', S1, '--checkpoint', cp(S1), '--approved'], 'That was too broad here.');
     assert.equal(r.status, 0, r.stdout);
     assert.equal(r.env.data.message, `Noted: ${t} was wrong here; it is back to workshop`);
     assert.deepEqual(r.env.next, [`Ask the user what was wrong, then run: principles principle revise ${t} --expected-version ${r.env.data.version}`, CHECKPOINT_MESSAGES.showAgain(S1)]);
@@ -203,7 +214,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.equal(sb.run(['pending']).env.data.held_count, 0);
     assert.equal(shown.env.data.maturity.corrections, 1);
     record(S1, w);
-    const again = sb.run(['checkpoint', 'correct', w, '--session', S1, '--checkpoint', cp(S1)]);
+    const again = sb.run(['checkpoint', 'correct', w, '--session', S1, '--checkpoint', cp(S1), '--approved']);
     assert.equal(again.env.data.message, `Noted: ${w} was wrong here`);
     assert.equal(sb.run(['show', w]).env.data.record.history.length, 1);
     assert.equal(sb.run(['show', w]).env.data.maturity.corrections, 1);
@@ -319,7 +330,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     chmodSync(ledgerDir, 0o555);
     let failed;
     try {
-      failed = sb.run(['checkpoint', 'correct', t, '--session', S1, '--checkpoint', shown], 'That was too broad here.');
+      failed = sb.run(['checkpoint', 'correct', t, '--session', S1, '--checkpoint', shown, '--approved'], 'That was too broad here.');
     } finally {
       chmodSync(ledgerDir, 0o755);
     }
@@ -327,7 +338,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.equal(sb.run(['show', t]).env.data.record.maturity, 'tested');
     const after = showData(S1);
     assert.deepEqual(after.entries.map((e: { id: string }) => e.id), [t]);
-    const r = sb.run(['checkpoint', 'correct', t, '--session', S1, '--checkpoint', after.checkpoint_id], 'That was too broad here.');
+    const r = sb.run(['checkpoint', 'correct', t, '--session', S1, '--checkpoint', after.checkpoint_id, '--approved'], 'That was too broad here.');
     assert.equal(r.status, 0, r.stdout);
     assert.deepEqual(sb.ledger().map((e) => [e.id, e.outcome]), [[t, 'corrected']]);
     assert.equal(showData(S1).entries.length, 0);
@@ -341,7 +352,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     const merged = sb.run(['principle', 'merge', t, '--into', u, '--expected-version', String(version)]);
     assert.equal(merged.status, 0, merged.stdout);
     assert.equal(sb.run(['commit', merged.env.data.token, '--approved']).status, 0);
-    const r = sb.run(['checkpoint', 'correct', t, '--session', S1, '--checkpoint', cp(S1)], 'wrong here');
+    const r = sb.run(['checkpoint', 'correct', t, '--session', S1, '--checkpoint', cp(S1), '--approved'], 'wrong here');
     assert.equal(r.status, 0, r.stdout);
     assert.equal(sb.run(['show', u]).env.data.record.maturity, 'tested');
   });
@@ -365,11 +376,11 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.equal(sb.run(['checkpoint', 'session-end', '--session', S1]).status, 0);
     record(S2, t);
     const other = sb.commitPrinciple('Prefer clear names.');
-    const outside = sb.run(['checkpoint', 'correct', other, '--session', S2, '--checkpoint', cp(S2)]);
+    const outside = sb.run(['checkpoint', 'correct', other, '--session', S2, '--checkpoint', cp(S2), '--approved']);
     assert.equal(outside.env.errors[0]!.code, 'E_NOT_FOUND');
     assert.equal(outside.env.errors[0]!.message, `${other} is not in this checkpoint`);
     assert.equal(sb.ledger().length, 0);
-    const ok = sb.run(['checkpoint', 'correct', w, '--session', S2, '--checkpoint', cp(S2)], 'wrong here');
+    const ok = sb.run(['checkpoint', 'correct', w, '--session', S2, '--checkpoint', cp(S2), '--approved'], 'wrong here');
     assert.equal(ok.status, 0, ok.stdout);
     assert.deepEqual(sb.ledger().map((e) => [e.id, e.outcome, e.session, e.mv]), [[w, 'corrected', S1, 1]]);
     assert.deepEqual(sb.run(['checkpoint', 'show', '--session', S1]).env.data.entries, []);
@@ -455,7 +466,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     sb.run(['journal', 'record', '--session', S2, '--where', 'second use', w]);
     const before = showData(S2);
     assert.deepEqual(before.entries.map((e: { key: string }) => e.key).sort(), [`${S1}:${w}`, `${S2}:${w}`].sort());
-    const r = sb.run(['checkpoint', 'correct', `${S2}:${w}`, '--session', S2, '--checkpoint', before.checkpoint_id], 'wrong here');
+    const r = sb.run(['checkpoint', 'correct', `${S2}:${w}`, '--session', S2, '--checkpoint', before.checkpoint_id, '--approved'], 'wrong here');
     assert.equal(r.status, 0, r.stdout);
     const after = showData(S2);
     assert.deepEqual(after.entries.map((e: { key: string; where: string }) => [e.key, e.where]), [[`${S1}:${w}`, 'first use']]);
@@ -469,7 +480,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.equal(sb.run(['checkpoint', 'session-end', '--session', S1]).status, 0);
     sb.run(['journal', 'record', '--session', S2, '--where', 'second use', w]);
     const shown = showData(S2);
-    const r = sb.run(['checkpoint', 'correct', w, '--session', S2, '--checkpoint', shown.checkpoint_id], 'wrong here');
+    const r = sb.run(['checkpoint', 'correct', w, '--session', S2, '--checkpoint', shown.checkpoint_id, '--approved'], 'wrong here');
     assert.equal(r.status, 2, r.stdout);
     assert.equal(r.env.errors[0]!.code, 'E_INVALID');
     assert.ok(r.env.errors[0]!.message.includes(`${S1}:${w}`) && r.env.errors[0]!.message.includes(`${S2}:${w}`));

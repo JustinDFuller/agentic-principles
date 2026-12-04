@@ -7,7 +7,7 @@ import { MESSAGES, renderIndexLine, renderLegend, renderRelationLine } from '../
 import type { YamlMap } from '../../foundation/yaml.ts';
 import { asList, asMap, openStore, parseCmd, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
-import { renderCard } from '../records.ts';
+import { renderCard, renderDraftCard } from '../records.ts';
 import { staleEndpoints } from '../../conflicts/stale.ts';
 
 const SUMMARY_FIELDS = ['id', 'kind', 'principle_kind', 'status', 'strength', 'maturity', 'statement', 'term', 'type', 'from', 'to', 'situation', 'outcome', 'source', 'warnings'];
@@ -137,7 +137,7 @@ export function renderCmd(args: string[]): CommandResult {
     const norm = normalizeId(target);
     if (norm !== null && kindOfId(norm) === 'draft') {
       const d = loadDraft(paths, norm);
-      return { data: { text: renderCard(d.kind, d.entity, registry, d.token) } };
+      return { data: { text: renderDraftCard(d, registry) } };
     }
     const rec = registry.get(target);
     return { data: { text: renderCard(rec.kind, rec.entity, registry) } };

@@ -27,7 +27,7 @@ describe('gate and resolve (CLI)', () => {
     assert.deepEqual(r.env.next, [
       'Tell the user this looks like a requirement for this project, not a principle',
       'Offer to add it to the active plan or spec, and write it only if they agree (P-B)',
-      'Then ask once why they want it; if the answer is a general belief, run principles gate again with --trigger preference',
+      'Then ask once why they want it; if the answer is a general belief, run principles gate again with --trigger preference and the same --session',
     ]);
   });
 

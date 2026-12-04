@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { detectCue, searchPrinciples, searchTerms, stem } from '../../src/retrieval/retrieve.ts';
+import { cueText } from '../../src/vocabulary/vocabulary.ts';
 import type { Registry } from '../../src/store/registry.ts';
 import { cleanup, FAKE_NOW, pid, principle, put, term, testRegistry, tmpDir } from '../helpers.ts';
 
@@ -79,8 +80,8 @@ describe('scoring', () => {
 describe('cue detection', () => {
   it('matches corrections and preferences at word boundaries, case-insensitively', () => {
     const hit = ['No, use the other one', 'Do that instead', "I don’t want that", 'NEVER do that', 'Why did you do that?', 'please stop doing that', "That's wrong", 'I prefer tabs', "I'd rather wait", 'Not this. No. Try again', 'always run tests', 'do not touch it'];
-    for (const p of hit.filter((p) => !p.includes('don’t'))) assert.match(detectCue(p) ?? '', /^Possible correction or preference: consider a principle check \(run principles gate\)\.$/, p);
-    assert.ok(detectCue("I don’t want that") !== undefined);
-    for (const p of ['Add a button', 'The nonce is ready', 'known issues', 'a stopgap measure', 'whenever you can']) assert.equal(detectCue(p), undefined, p);
+    for (const p of hit.filter((p) => !p.includes('don’t'))) assert.equal(detectCue(p, 'S-0000001'), cueText('S-0000001'), p);
+    assert.ok(detectCue("I don’t want that", 'S-0000001') !== undefined);
+    for (const p of ['Add a button', 'The nonce is ready', 'known issues', 'a stopgap measure', 'whenever you can']) assert.equal(detectCue(p, 'S-0000001'), undefined, p);
   });
 });

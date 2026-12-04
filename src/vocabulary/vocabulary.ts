@@ -92,8 +92,12 @@ export function wrap(text: string, width: number, indent: string): string[] {
 }
 
 function field(label: string, value: string): string {
-  const head = `  ${`${label}:`.padEnd(LABEL_WIDTH)}`;
+  const head = `  ${`${label}:`.padEnd(LABEL_WIDTH - 1)} `;
   return head + wrap(value, WIDTH - head.length, ' '.repeat(head.length)).join('\n');
+}
+
+function oneLine(label: string, value: string): string {
+  return `  ${`${label}:`.padEnd(LABEL_WIDTH - 1)} ${flat(value)}`;
 }
 
 function quoted(statement: string, head = '  '): string {
@@ -110,6 +114,10 @@ function map(v: unknown): YamlMap {
 
 function list(v: unknown): unknown[] {
   return Array.isArray(v) ? v : [];
+}
+
+function strings(v: unknown): string[] {
+  return list(v).filter((x): x is string => typeof x === 'string');
 }
 
 function gloss<T extends Record<string, string>>(table: T, key: unknown): string {
@@ -134,6 +142,8 @@ export function renderPrincipleCard(p: YamlMap, opts: CardOptions = {}): string 
   if (p.status !== undefined && p.status !== 'active') {
     lines.push(field('Status', `${str(p.status)} — ${gloss(GLOSS.status, p.status)}`));
   }
+  const successor = str(map(p.successor).id);
+  if (p.status === 'merged' && successor !== '') lines.push(field('Merged into', successor));
   lines.push(quoted(str(p.statement)));
   lines.push(field('Why', str(p.rationale)));
   lines.push(field('Strength', `${str(p.strength)} — ${gloss(GLOSS.strength, p.strength)}`));
@@ -151,10 +161,27 @@ export function renderPrincipleCard(p: YamlMap, opts: CardOptions = {}): string 
   }
   const applies = map(p.applies_when);
   if (str(applies.summary) !== '') lines.push(field('Applies', str(applies.summary)));
+  if (opts.draftToken !== undefined) {
+    const tags = strings(applies.tags);
+    const keywords = strings(applies.keywords);
+    const paths = strings(applies.paths);
+    if (tags.length > 0) lines.push(field('Tags', tags.join(', ')));
+    if (keywords.length > 0) lines.push(field('Keywords', keywords.join(', ')));
+    if (paths.length > 0) lines.push(field('Paths', paths.join(', ')));
+  }
   const exceptions = list(p.exceptions).filter((e): e is string => typeof e === 'string');
   if (exceptions.length > 0) lines.push(field('Except', exceptions.join('; ')));
+  if (opts.draftToken !== undefined) {
+    for (const e of list(p.examples).map(map)) {
+      if (str(e.text) !== '') lines.push(oneLine('Examples', `${str(e.polarity)}: ${str(e.text)}`));
+    }
+  }
   lines.push(field('Source', sourceLine(map(p.provenance), str(p.created_at))));
   return lines.join('\n');
+}
+
+export function renderChangedLine(fields: string[]): string {
+  return field('Changed', fields.join(', '));
 }
 
 function resolverText(resolver: YamlMap): string {
@@ -265,6 +292,7 @@ export const MESSAGES = {
     endpoint.reason === 'merged' ? MESSAGES.staleMerged(rule, endpoint.id) : MESSAGES.staleRelation(rule, endpoint.id),
   staleSuffix: (endpoint: { id: string; reason: string }): string =>
     endpoint.reason === 'merged' ? ` (stale: ${endpoint.id} was merged)` : ` (stale: recorded before ${endpoint.id} changed)`,
+  notRecorded: (ids: readonly string[]): string => `agentic-principles: not recorded, not active principles: ${ids.join(', ')}`,
   hookStopped: (event: string, e: unknown): string => {
     const message = e instanceof Error ? e.message : String(e);
     const hint = e instanceof PrinciplesError && e.hint !== undefined ? ` (${e.hint})` : '';
@@ -378,10 +406,11 @@ export const CUE_PHRASES = [
   'no,', 'no.', 'instead', "don't", 'do not', 'always', 'never', 'i prefer', "i'd rather", 'why did you', 'stop ', 'please don\'t', "that's wrong",
 ] as const;
 
-export const CUE_TEXT = 'Possible correction or preference: consider a principle check (run principles gate).';
+export const cueText = (tag: string): string =>
+  `Possible correction or preference: consider a principle check (run principles gate --trigger correction|preference --session ${tag}).`;
 
-export const REQUIREMENT_CUE =
-  'Possible requirement for this project: if it is specific to this project or feature, say so, offer to add it to the plan or spec (ask first), and ask once why they want it. Run: principles gate --trigger preference --kind-guess requirement.';
+export const requirementCue = (tag: string): string =>
+  `Possible requirement for this project: if it is specific to this project or feature, say so, offer to add it to the plan or spec (ask first), and ask once why they want it. Run: principles gate --trigger preference --kind-guess requirement --session ${tag}.`;
 
 export const STDIN_EXAMPLES = {
   principle: [
@@ -421,7 +450,7 @@ export const GATE_NEXT = {
   routeRequirement: [
     'Tell the user this looks like a requirement for this project, not a principle',
     'Offer to add it to the active plan or spec, and write it only if they agree (P-B)',
-    'Then ask once why they want it; if the answer is a general belief, run principles gate again with --trigger preference',
+    'Then ask once why they want it; if the answer is a general belief, run principles gate again with --trigger preference and the same --session',
   ],
   compare: (cite: string, target: string, version: number): string[] => [
     `Compare the user's words with ${cite}.`,

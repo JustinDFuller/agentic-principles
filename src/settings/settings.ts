@@ -76,7 +76,9 @@ export function validateSettingValue(key: string, raw: unknown): SettingValue {
   }
   const decimal = def.kind === 'number';
   const n = typeof raw === 'number' ? raw : typeof raw === 'string' && (decimal ? /^\d+(\.\d+)?$/ : /^\d+$/).test(raw) ? Number(raw) : NaN;
-  if (!(decimal ? Number.isFinite(n) : Number.isInteger(n)) || n < def.min) {
+  const plain = /^\d+(\.\d+)?$/.test(String(n));
+  const exact = decimal ? Number.isFinite(n) : Number.isSafeInteger(n);
+  if (!exact || !plain || n < def.min) {
     throw new PrinciplesError('E_INVALID', `"${String(raw)}" is not a valid value for ${key}`, {
       field: key,
       hint: `Use ${decimal ? 'a number' : 'a whole number'} of at least ${def.min}`,

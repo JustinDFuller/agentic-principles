@@ -1,5 +1,6 @@
 import { citedPrincipleIds } from '../../vocabulary/vocabulary.ts';
 import { recordApplied } from '../../checkpoints/journal.ts';
+import { ensureSession } from '../../sessions/sessions.ts';
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { normalizeId } from '../../records/ids.ts';
 import { openStore, parseCmd, readStdin, requireSession, str, type CommandSpec } from '../common.ts';
@@ -23,6 +24,6 @@ export function journalRecord(args: string[]): CommandResult {
   });
   if (ids.length === 0) ids = citedPrincipleIds(readStdin());
   const { paths, config, registry } = openStore();
-  const r = recordApplied(registry, config, paths, tag, ids, str(values, 'where'));
+  const r = recordApplied(registry, config, paths, tag, ids, str(values, 'where'), ensureSession(paths, tag).injected_meaning);
   return { data: { recorded: r.recorded, already_recorded: r.already_recorded, auto_logged: r.auto_logged } };
 }

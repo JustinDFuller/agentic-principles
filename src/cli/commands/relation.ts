@@ -8,7 +8,7 @@ import { MESSAGES } from '../../vocabulary/vocabulary.ts';
 import type { YamlMap, YamlValue } from '../../foundation/yaml.ts';
 import { asList, onlyKeys, openStore, parseCmd, parseInput, readStdin, requireText, requireVersion, sessionFlag, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
-import { PLACEHOLDER, commitNext, renderCard, truncateSummary } from '../records.ts';
+import { PLACEHOLDER, commitNext, renderDraftCard, truncateSummary } from '../records.ts';
 import { loadTarget, raiseMultiline } from './principle.ts';
 
 export function endpoint(registry: Registry, raw: unknown, field: 'from' | 'to'): { id: string; meaning_version: number } {
@@ -65,7 +65,7 @@ export function relationDraft(args: string[]): CommandResult {
   delete entity.id;
   const draft = createDraft(paths, { op: 'create', kind: 'relation', entity, ...(session !== undefined ? { session } : {}) });
   return {
-    data: { token: draft.token, op: 'create', kind: 'relation', card: renderCard('relation', entity, registry, draft.token), expires_at: draft.expires_at },
+    data: { token: draft.token, op: 'create', kind: 'relation', card: renderDraftCard(draft, registry), expires_at: draft.expires_at },
     next: commitNext(draft.token, config),
   };
 }
@@ -106,7 +106,7 @@ export function relationRetire(args: string[]): CommandResult {
     ...(session !== undefined ? { session } : {}),
   });
   return {
-    data: { token: draft.token, op: 'retire', kind: 'relation', card: renderCard('relation', next, registry, draft.token), expires_at: draft.expires_at },
+    data: { token: draft.token, op: 'retire', kind: 'relation', card: renderDraftCard(draft, registry), expires_at: draft.expires_at },
     next: commitNext(draft.token, config),
   };
 }

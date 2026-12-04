@@ -7,7 +7,6 @@ import {
   readFileSync,
   renameSync,
   statSync,
-  appendFileSync,
 } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { writeFileAtomic } from '../../foundation/atomic.ts';
@@ -373,8 +372,9 @@ export class FilesBackend implements Backend {
     }
     for (const [month, lines] of byMonth) {
       const path = join(this.root, stream, `${month}.jsonl`);
-      mkdirSync(dirname(path), { recursive: true });
-      appendFileSync(path, `${lines.join('\n')}\n`);
+      const existing = ifPresent(() => readFileSync(path, 'utf8')) ?? '';
+      const head = existing === '' || existing.endsWith('\n') ? existing : `${existing}\n`;
+      writeFileAtomic(path, `${head}${lines.join('\n')}\n`);
     }
   }
 

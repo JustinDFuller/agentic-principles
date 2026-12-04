@@ -5,7 +5,8 @@ import type { Config } from '../store/config.ts';
 import type { Registry } from '../store/registry.ts';
 import { confirmNext } from '../gate/gate.ts';
 import { getSetting } from '../settings/settings.ts';
-import { renderCaseSummary, renderPrincipleCard, renderRelationLine, renderTermCard } from '../vocabulary/vocabulary.ts';
+import type { Draft } from '../drafts/drafts.ts';
+import { MESSAGES, renderCaseSummary, renderChangedLine, renderPrincipleCard, renderRelationLine, renderTermCard } from '../vocabulary/vocabulary.ts';
 import type { YamlMap, YamlValue } from '../foundation/yaml.ts';
 import { asList, asMap } from './common.ts';
 
@@ -37,6 +38,48 @@ export function renderCard(kind: RecordKind, entity: YamlMap, registry: Registry
     case 'case':
       return renderCaseSummary(entity, opts);
   }
+}
+
+function changeValues(kind: RecordKind, entity: YamlMap): Record<string, YamlValue | undefined> {
+  if (kind === 'principle') {
+    const aw = asMap(entity.applies_when);
+    return {
+      statement: entity.statement,
+      rationale: entity.rationale,
+      strength: entity.strength,
+      'applies_when.summary': aw?.summary,
+      'applies_when.tags': aw?.tags,
+      'applies_when.keywords': aw?.keywords,
+      'applies_when.paths': aw?.paths,
+      exceptions: entity.exceptions,
+      examples: entity.examples,
+      terms: entity.terms,
+    };
+  }
+  if (kind === 'term') {
+    return { term: entity.term, definition: entity.definition, includes: entity.includes, excludes: entity.excludes, examples: entity.examples };
+  }
+  return {};
+}
+
+function changedFields(draft: Draft, registry: Registry): string[] {
+  if (draft.op !== 'revise' || draft.target_id === undefined) return [];
+  const base = registry.find(draft.target_id, { followMerges: false });
+  if (base === null) return [];
+  const before = changeValues(draft.kind, base.entity);
+  const after = changeValues(draft.kind, draft.entity);
+  return Object.keys(after).filter((k) => stable(before[k]) !== stable(after[k]));
+}
+
+export function renderDraftCard(draft: Draft, registry: Registry): string {
+  const lines = [renderCard(draft.kind, draft.entity, registry, draft.token)];
+  const changed = changedFields(draft, registry);
+  if (changed.length > 0) lines.push(renderChangedLine(changed));
+  const repoints = draft.repoints ?? [];
+  if (draft.op === 'merge' && repoints.length > 0) {
+    lines.push(MESSAGES.alsoPoints(repoints, String(asMap(draft.change)?.into), String(draft.target_id)));
+  }
+  return lines.join('\n');
 }
 
 export function checkTerms(registry: Registry, ids: unknown[]): void {

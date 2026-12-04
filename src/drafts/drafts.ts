@@ -149,10 +149,15 @@ export function markCommitted(paths: Paths, d: Draft, committed: DraftCommitted)
   return updated;
 }
 
-export function discardDraft(paths: Paths, tokenInput: string): Draft {
+export function discardDraft(paths: Paths, tokenInput: string, opts: { abandon: boolean }): Draft {
   const token = normalizeToken(tokenInput);
   const d = readRaw(paths, token);
   if (d === null) throw new PrinciplesError('E_NOT_FOUND', `no draft ${token}`);
+  if (d.pending !== undefined && d.committed === undefined && !opts.abandon) {
+    throw new PrinciplesError('E_VERSION_CONFLICT', `Draft ${token} has an unfinished commit`, {
+      hint: `Retry it: principles commit ${token} --approved. To give it up, run: principles draft discard ${token} --abandon (records it already moved stay moved)`,
+    });
+  }
   unlinkSync(pathOf(paths, token));
   return d;
 }

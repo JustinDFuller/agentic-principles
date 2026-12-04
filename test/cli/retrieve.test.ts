@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { sessionTag } from '../../src/records/ids.ts';
-import { REQUIREMENT_CUE, renderIndexLine } from '../../src/vocabulary/vocabulary.ts';
+import { cueText, renderIndexLine, requirementCue } from '../../src/vocabulary/vocabulary.ts';
 import { Sandbox } from './harness.ts';
 
 const S1 = sessionTag('one');
@@ -104,13 +104,15 @@ describe('search and relevant (CLI)', () => {
   });
 
   it('flags a possible requirement, and nothing for other prompts', () => {
-    assert.equal(relevant('This is only for this project, ok').requirement_cue, REQUIREMENT_CUE);
-    assert.equal(relevant('The handler has to return a 404').requirement_cue, REQUIREMENT_CUE);
+    assert.equal(relevant('This is only for this project, ok').requirement_cue, requirementCue(S1));
+    assert.equal(relevant('The handler has to return a 404').requirement_cue, requirementCue(S1));
+    assert.match(relevant('The handler has to return a 404').requirement_cue, new RegExp(`principles gate .*--session ${S1}\\.$`));
     assert.equal(relevant('Where is the config file').requirement_cue, undefined);
   });
 
   it('flags a possible correction or preference', () => {
-    const cue = 'Possible correction or preference: consider a principle check (run principles gate).';
+    const cue = cueText(S1);
+    assert.match(cue, new RegExp(`principles gate --trigger correction\\|preference --session ${S1}\\)\\.$`));
     assert.equal(relevant('No, use the other approach instead').cue, cue);
     assert.equal(relevant('please rename this variable').cue, undefined);
     assert.equal(relevant("I'd rather keep feature flag usage minimal").cue, cue);

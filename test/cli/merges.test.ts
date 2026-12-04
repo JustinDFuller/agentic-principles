@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { Sandbox } from './harness.ts';
+
+function markPending(sb: Sandbox, token: string, id: string): void {
+  const file = join(sb.state, 'drafts', `${token}.json`);
+  const draft = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+  writeFileSync(file, `${JSON.stringify({ ...draft, pending: { id, at: '2026-11-29T12:00:00Z' } }, null, 2)}\n`);
+}
 
 describe('merges keep successor chains at one hop (section 5)', () => {
   let sb: Sandbox;
@@ -57,5 +65,78 @@ describe('merges keep successor chains at one hop (section 5)', () => {
     const shownY = sb.run(['show', y!]);
     assert.equal(shownY.env.data.record.id, x);
     assert.deepEqual(shownY.env.data.forwarded_from, [y]);
+  });
+});
+
+describe('an unfinished commit reserves the records it touches', () => {
+  let sb: Sandbox;
+  let x: string;
+  let t: string;
+  let u: string;
+  const draftMerge = (from: string, into: string): string =>
+    sb.run(['principle', 'merge', from, '--into', into, '--expected-version', '1']).env.data.token as string;
+  beforeEach(() => {
+    sb = new Sandbox();
+    sb.init();
+    const [s, v, xs, ts, us] = ['S', 'V', 'X', 'T', 'U'].map((letter) => sb.commitPrinciple(`Prefer small change ${letter} to stay reviewable.`));
+    x = xs!;
+    t = ts!;
+    u = us!;
+    for (const from of [s!, v!]) assert.equal(sb.run(['commit', draftMerge(from, x), '--approved']).env.ok, true);
+  });
+  afterEach(() => sb.cleanup());
+
+  it('a crashed merge into T blocks a later commit of a merge into U that touches the same record', () => {
+    const pending = draftMerge(x, t);
+    markPending(sb, pending, x);
+    const later = draftMerge(x, u);
+    const c = sb.run(['commit', later, '--approved']);
+    assert.equal(c.status, 4);
+    assert.equal(c.env.errors[0]!.code, 'E_VERSION_CONFLICT');
+    assert.equal(c.env.errors[0]!.message, `Draft ${pending} has an unfinished commit that touches ${x}`);
+    assert.equal(c.env.errors[0]!.hint, `Finish it first: principles commit ${pending} --approved. If it can no longer finish, run: principles draft discard ${pending} --abandon`);
+  });
+
+  it('a crashed merge into T blocks a retire of T', () => {
+    markPending(sb, draftMerge(x, t), x);
+    const retire = sb.run(['principle', 'retire', t, '--expected-version', '1', '--reason', 'no longer used']).env.data.token as string;
+    const c = sb.run(['commit', retire, '--approved']);
+    assert.equal(c.status, 4);
+    assert.equal(c.env.errors[0]!.code, 'E_VERSION_CONFLICT');
+  });
+
+  it('a crashed merge is refused by draft discard until it is given up with --abandon', () => {
+    const pending = draftMerge(x, t);
+    markPending(sb, pending, x);
+    const refused = sb.run(['draft', 'discard', pending]);
+    assert.equal(refused.status, 4);
+    assert.equal(refused.env.errors[0]!.code, 'E_VERSION_CONFLICT');
+    assert.equal(refused.env.errors[0]!.message, `Draft ${pending} has an unfinished commit`);
+    assert.equal(refused.env.errors[0]!.hint, `Retry it: principles commit ${pending} --approved. To give it up, run: principles draft discard ${pending} --abandon (records it already moved stay moved)`);
+    assert.equal(sb.run(['draft', 'discard', pending, '--abandon']).env.data.discarded, pending);
+  });
+});
+
+describe('a merge draft card shows what the commit will move', () => {
+  let sb: Sandbox;
+  beforeEach(() => {
+    sb = new Sandbox();
+    sb.init();
+  });
+  afterEach(() => sb.cleanup());
+
+  it('the card names the successor, and draft show repeats the also-points line', () => {
+    const [s, v, x, t] = ['S', 'V', 'X', 'T'].map((letter) => sb.commitPrinciple(`Prefer small change ${letter} to stay reviewable.`));
+    for (const from of [s!, v!]) {
+      assert.equal(sb.run(['commit', sb.run(['principle', 'merge', from, '--into', x!, '--expected-version', '1']).env.data.token as string, '--approved']).env.ok, true);
+    }
+    const merge = sb.run(['principle', 'merge', x!, '--into', t!, '--expected-version', '1']);
+    assert.equal(merge.env.ok, true);
+    assert.match(merge.env.data.card, new RegExp(`Merged into: ${t}`));
+    const alsoLine = (merge.env.data.card as string).split('\n').find((line) => line.startsWith('Also points'));
+    assert.equal(alsoLine, `Also points ${[s!, v!].sort().join(', ')} at ${t}, since they were merged into ${x}`);
+    const shown = sb.run(['draft', 'show', merge.env.data.token as string]);
+    assert.equal(shown.env.ok, true);
+    assert.ok((shown.env.data.card as string).split('\n').includes(alsoLine!));
   });
 });

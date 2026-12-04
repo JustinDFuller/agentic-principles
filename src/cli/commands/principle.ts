@@ -10,7 +10,7 @@ import { MESSAGES, describeChange } from '../../vocabulary/vocabulary.ts';
 import type { YamlMap, YamlValue } from '../../foundation/yaml.ts';
 import { asList, asMap, onlyKeys, openStore, parseCmd, parseInput, readStdin, requireText, requireVersion, sessionFlag, str, flag, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
-import { PLACEHOLDER, buildQuotes, checkTerms, commitNext, renderCard, stable, truncateSummary } from '../records.ts';
+import { PLACEHOLDER, buildQuotes, checkTerms, commitNext, renderDraftCard, stable, truncateSummary } from '../records.ts';
 
 const FIRM_HINT = 'New principles start at should/prefer with hedged wording (R8, P-E). Reword, or pass --firm-reason "<why the user wants it firm now>"';
 const SEMANTIC_FIELDS = ['statement', 'strength', 'applies_when', 'exceptions', 'kind', 'resolver'];
@@ -112,7 +112,7 @@ export function principleDraft(args: string[]): CommandResult {
       token: draft.token,
       op: 'create',
       kind: 'principle',
-      card: renderCard('principle', entity, registry, draft.token),
+      card: renderDraftCard(draft, registry),
       similar,
       expires_at: draft.expires_at,
     },
@@ -239,7 +239,7 @@ export function principleRevise(args: string[]): CommandResult {
     ...(firmReason !== undefined ? { firm_reason: firmReason } : {}),
   });
   return {
-    data: { token: draft.token, op: 'revise', change, changed_fields: changed, card: renderCard('principle', next, registry, draft.token), expires_at: draft.expires_at },
+    data: { token: draft.token, op: 'revise', change, changed_fields: changed, card: renderDraftCard(draft, registry), expires_at: draft.expires_at },
     next: [...commitNext(draft.token, config), recommendNext(config)],
   };
 }
@@ -280,7 +280,7 @@ export function principleRetire(args: string[]): CommandResult {
     ...(session !== undefined ? { session } : {}),
   });
   return {
-    data: { token: draft.token, op: 'retire', kind: 'principle', card: renderCard('principle', next, registry, draft.token), expires_at: draft.expires_at },
+    data: { token: draft.token, op: 'retire', kind: 'principle', card: renderDraftCard(draft, registry), expires_at: draft.expires_at },
     next: commitNext(draft.token, config),
   };
 }
@@ -321,7 +321,10 @@ export function principleMerge(args: string[]): CommandResult {
   };
   raiseInvalid('principle', next, 'merged principle');
   const mergedId = String(current.entity.id);
-  const alsoPoints = registry.mergedInto(mergedId).map((r) => String(r.entity.id));
+  const alsoPoints = registry
+    .mergedInto(mergedId)
+    .map((r) => String(r.entity.id))
+    .sort();
   const draft = createDraft(paths, {
     op: 'merge',
     kind: 'principle',
@@ -329,12 +332,11 @@ export function principleMerge(args: string[]): CommandResult {
     target_id: String(current.entity.id),
     base_version: current.version,
     change: { type: 'status', into: intoId },
-    repoints: [...alsoPoints].sort(),
+    repoints: alsoPoints,
     ...(session !== undefined ? { session } : {}),
   });
-  const card = [renderCard('principle', next, registry, draft.token), ...(alsoPoints.length > 0 ? [MESSAGES.alsoPoints(alsoPoints, intoId, mergedId)] : [])].join('\n');
   return {
-    data: { token: draft.token, op: 'merge', kind: 'principle', card, also_points: alsoPoints, expires_at: draft.expires_at },
+    data: { token: draft.token, op: 'merge', kind: 'principle', card: renderDraftCard(draft, registry), also_points: alsoPoints, expires_at: draft.expires_at },
     next: commitNext(draft.token, config),
   };
 }

@@ -8,7 +8,6 @@ import type { Config, Paths } from '../store/config.ts';
 import type { Registry, ResolvedRecord } from '../store/registry.ts';
 import { ensureSession, type MeaningSnapshot } from '../sessions/sessions.ts';
 import { withStateLock, withStoreLocks } from '../store/lock.ts';
-import { normalizeId } from '../records/ids.ts';
 
 export type ReviewKind = 'needed' | 'auto' | 'deferred';
 export type EntryStatus = 'unreviewed' | 'confirmed' | 'corrected' | 'held' | 'discarded';
@@ -121,6 +120,18 @@ export interface RecordResult {
   auto_logged: number;
 }
 
+function activePrinciple(registry: Registry, input: string): ResolvedRecord | null {
+  const rec = registry.find(input, { followMerges: false });
+  return rec !== null && rec.kind === 'principle' && rec.entity.status === 'active' ? rec : null;
+}
+
+export function partitionActive(registry: Registry, ids: string[]): { active: string[]; inactive: string[] } {
+  const active: string[] = [];
+  const inactive: string[] = [];
+  for (const input of ids) (activePrinciple(registry, input) === null ? inactive : active).push(input);
+  return { active, inactive };
+}
+
 export function recordApplied(
   registry: Registry,
   config: Pick<Config, 'profile' | 'settings'>,
@@ -130,20 +141,20 @@ export function recordApplied(
   where?: string,
   snapshots?: Record<string, MeaningSnapshot>,
 ): RecordResult {
-  const principles: Array<{ cited: string; rec: ResolvedRecord }> = [];
-  const inactive: string[] = [];
-  for (const input of ids) {
-    const rec = registry.find(input);
-    if (rec === null || rec.kind !== 'principle' || rec.entity.status !== 'active') inactive.push(input);
-    else principles.push({ cited: normalizeId(input) ?? input, rec });
-  }
+  const { inactive } = partitionActive(registry, ids);
   if (inactive.length > 0) {
     throw new PrinciplesError('E_NOT_FOUND', `Not active principles: ${inactive.join(', ')}`, {
       hint: 'Cite only principle ids from the injected cards or principles list',
     });
   }
+  const principles = ids.flatMap((input) => {
+    const rec = activePrinciple(registry, input);
+    return rec === null ? [] : [rec];
+  });
+  const injectedOf = (rec: ResolvedRecord): MeaningSnapshot | undefined => snapshots?.[String(rec.entity.id)];
+  const maturityOf = (rec: ResolvedRecord): string => injectedOf(rec)?.maturity ?? String(rec.entity.maturity);
 
-  const logsToLedger = principles.some(({ rec }) => reviewFor(config, String(rec.entity.maturity)) === 'auto');
+  const logsToLedger = principles.some((rec) => reviewFor(config, maturityOf(rec)) === 'auto');
   const stores = logsToLedger ? [registry.levelRoot(LEDGER_LEVEL)] : [];
   return withStoreLocks(stores, () =>
     withStateLock(paths, () => {
@@ -155,15 +166,16 @@ export function recordApplied(
       const events: Array<{ at: string; session: string; id: string; mv: number; outcome: 'unchallenged' }> = [];
       const at = now();
 
-      for (const { cited, rec } of principles) {
+      for (const rec of principles) {
         const id = String(rec.entity.id);
         if (seen.has(id)) {
           result.already_recorded.push(id);
           continue;
         }
         seen.add(id);
-        const maturity = String(rec.entity.maturity);
-        const injected = id === cited ? snapshots?.[id] : undefined;
+        const injected = injectedOf(rec);
+        const maturity = maturityOf(rec);
+        const strength = injected?.strength ?? String(rec.entity.strength);
         const mv = injected?.mv ?? Number(rec.entity.meaning_version);
         const statement = injected?.statement ?? String(rec.entity.statement);
         const review = reviewFor(config, maturity);
@@ -175,7 +187,7 @@ export function recordApplied(
           id,
           mv,
           maturity,
-          strength: String(rec.entity.strength),
+          strength,
           statement,
           ...(where !== undefined && where !== '' ? { where } : {}),
           review,

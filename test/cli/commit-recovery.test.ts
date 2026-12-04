@@ -132,12 +132,15 @@ describe('a commit writes ahead, so a crash can be retried (section 3)', () => {
     const first = sb.run(['principle', 'revise', id, '--expected-version', '1'], 'statement: Prefer small change, take one.\n').env.data.token as string;
     const second = sb.run(['principle', 'revise', id, '--expected-version', '1'], 'statement: Prefer small change, take two.\n').env.data.token as string;
     writeDraft(sb, first, { ...readDraft(sb, first), pending: { id, at: '2026-11-29T12:00:00Z' } });
-    assert.equal(sb.run(['commit', second, '--approved']).env.ok, true);
+    const blocked = sb.run(['commit', second, '--approved']);
+    assert.equal(blocked.status, 4);
+    assert.equal(blocked.env.errors[0]!.code, 'E_VERSION_CONFLICT');
+    assert.equal(sb.run(['commit', first, '--approved']).env.ok, true);
 
-    const c = sb.run(['commit', first, '--approved']);
+    const c = sb.run(['commit', second, '--approved']);
     assert.equal(c.status, 4);
     assert.equal(c.env.errors[0]!.code, 'E_VERSION_CONFLICT');
-    assert.equal(sb.run(['show', id]).env.data.record.statement, 'Prefer small change, take two.');
+    assert.equal(sb.run(['show', id]).env.data.record.statement, 'Prefer small change, take one.');
   });
 
   it('a damaged pending field is E_STATE_DAMAGED, naming the draft file', () => {

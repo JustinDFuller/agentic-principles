@@ -170,7 +170,7 @@ export class Registry {
     });
   }
 
-  private resolveHits(id: string, kind: RecordKind, hits: Hit[]): ResolvedRecord {
+  private resolveHits(kind: RecordKind, hits: Hit[]): ResolvedRecord {
     const live = hits.filter((h) => h.record.entity.status !== 'moved');
     const pool = live.length > 0 ? live : hits;
 
@@ -211,7 +211,7 @@ export class Registry {
       if (record !== null) hits.push({ source, record });
     }
     if (hits.length === 0) return null;
-    return this.resolveHits(id, kind, hits);
+    return this.resolveHits(kind, hits);
   }
 
   find(idInput: string, opts: { followMerges?: boolean } = {}): ResolvedRecord | null {
@@ -264,7 +264,7 @@ export class Registry {
     }
     return [...byId.entries()]
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([id, hits]) => this.resolveHits(id, kind, hits));
+      .map(([, hits]) => this.resolveHits(kind, hits));
   }
 
   write(kind: RecordKind, entity: YamlMap, expectedVersion: number | null, body?: string): PutResult & { source: string } {

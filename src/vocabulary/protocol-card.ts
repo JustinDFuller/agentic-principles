@@ -91,7 +91,7 @@ export function renderStopCheckpointReason(v: StopCheckpointReasonInput): string
     `You applied ${v.ids.join(', ')} this turn. End your reply with this principle checkpoint, pasted verbatim in a code block, then ask the user to choose: ${v.options.map((o) => `"${o}"`).join(', ')} (principles:checkpoint skill).`,
     'After their answer, run one of these, with the checkpoint id from the checkpoint you pasted:',
     `- "Looks right — save": ${v.cli} checkpoint commit ${at} --approved (add --promote <ids> only for the promotions the user accepted)`,
-    `- "Something's wrong": ${v.cli} checkpoint correct <key> ${at}, once per wrong use, with the user's note on stdin; keys: ${v.keys.join(', ')}. Then run ${v.cli} checkpoint show --session ${v.session} and use its new checkpoint_id`,
+    `- "Something's wrong": ${v.cli} checkpoint correct <key> ${at} --approved, once per wrong use, with the user's note on stdin; keys: ${v.keys.join(', ')}. Then run ${v.cli} checkpoint show --session ${v.session} and use its new checkpoint_id`,
     `- "Review later": ${v.cli} checkpoint defer ${at}`,
     'If the user is not here to answer, still paste the checkpoint and list the options.',
     '',

@@ -140,3 +140,21 @@ describe('revisions, retire and merge', () => {
     assert.match(r.env.data.card, new RegExp(`Principle ${id} \\(draft ${r.env.data.token}\\)`));
   });
 });
+
+describe('a revise draft card shows the fields the commit will change', () => {
+  let sb: Sandbox;
+  let id: string;
+  beforeEach(() => {
+    sb = new Sandbox();
+    sb.init();
+    id = sb.commitPrinciple('Prefer small steps.');
+  });
+  afterEach(() => sb.cleanup());
+
+  it('a revise that changes only applies_when.tags shows the new tags and names that field as changed', () => {
+    const d = sb.run(['principle', 'revise', id, '--expected-version', '1'], 'applies_when:\n  tags:\n    - delivery\n    - release\n');
+    assert.equal(d.status, 0, d.stdout);
+    assert.match(d.env.data.card, /^  Tags:\s+delivery, release$/m);
+    assert.match(d.env.data.card, /^  Changed:\s+applies_when\.tags$/m);
+  });
+});

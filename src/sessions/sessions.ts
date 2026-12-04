@@ -20,6 +20,8 @@ export interface ConflictEntry {
 export interface MeaningSnapshot {
   mv: number;
   statement: string;
+  maturity?: string;
+  strength?: string;
 }
 
 export interface Session {
@@ -45,12 +47,22 @@ function save(paths: Paths, s: Session): Session {
   return s;
 }
 
+function isMeaningSnapshot(x: object): x is MeaningSnapshot {
+  const s = x as Record<string, unknown>;
+  return (
+    typeof s.mv === 'number' &&
+    typeof s.statement === 'string' &&
+    (s.maturity === undefined || typeof s.maturity === 'string') &&
+    (s.strength === undefined || typeof s.strength === 'string')
+  );
+}
+
 function isMeaningMap(v: unknown): v is Record<string, MeaningSnapshot> {
   return (
     typeof v === 'object' &&
     v !== null &&
     !Array.isArray(v) &&
-    Object.values(v).every((x) => typeof x === 'object' && x !== null && typeof (x as MeaningSnapshot).mv === 'number' && typeof (x as MeaningSnapshot).statement === 'string')
+    Object.values(v).every((x) => typeof x === 'object' && x !== null && isMeaningSnapshot(x))
   );
 }
 

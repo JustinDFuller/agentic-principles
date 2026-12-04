@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { sessionTag } from '../../src/records/ids.ts';
-import { CUE_TEXT, MARKERS, REQUIREMENT_CUE } from '../../src/vocabulary/vocabulary.ts';
+import { cueText, MARKERS, requirementCue } from '../../src/vocabulary/vocabulary.ts';
 import { LAUNCHER, Sandbox } from '../cli/harness.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
@@ -155,14 +155,16 @@ describe('claude-code hooks', () => {
     it('a cue phrase adds the cue line', () => {
       setup();
       const r = hook('prompt', { session_id: SID, prompt: "No, don't do it that way" });
-      assert.ok(ctxOf(r).includes(CUE_TEXT));
+      assert.equal(ctxOf(r), cueText(TAG));
+      assert.match(ctxOf(r), new RegExp(`principles gate --trigger correction\\|preference --session ${TAG}\\)`));
     });
 
     it('requirement cues add their own line, even with nothing injected', () => {
       setup();
       start();
       for (const prompt of ['The endpoint must return JSON', 'We need pagination for this project', 'It needs to support retries']) {
-        assert.equal(ctxOf(hook('prompt', { session_id: SID, prompt })), REQUIREMENT_CUE, prompt);
+        assert.equal(ctxOf(hook('prompt', { session_id: SID, prompt })), requirementCue(TAG), prompt);
+        assert.match(ctxOf(hook('prompt', { session_id: SID, prompt })), new RegExp(`--session ${TAG}\\.$`), prompt);
       }
       assert.equal(hook('prompt', { session_id: SID, prompt: 'What time is it in Tokyo' }).stdout, '');
     });
@@ -385,6 +387,29 @@ describe('claude-code hooks', () => {
       assert.equal(shown.env.ok, true);
       assert.equal(sb.run(['checkpoint', 'defer', '--session', TAG, '--checkpoint', shown.env.data.checkpoint_id]).env.ok, true);
       assert.equal(stop(`Applying ${id}: "${STATEMENT}"`).stdout, '');
+    });
+
+    it('a principle merged into another after it was injected is not credited, and the Stop output names it', () => {
+      const a = setup();
+      const b = sb.commitPrinciple('Prefer named constants over magic numbers in tests.');
+      start();
+      assert.ok(ctxOf(hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' })).includes(a));
+      const version = sb.run(['show', a]).env.data.version;
+      const merged = sb.run(['principle', 'merge', a, '--into', b, '--expected-version', String(version)]);
+      assert.equal(sb.run(['commit', merged.env.data.token, '--approved']).status, 0);
+      const r = stop(`Applying ${a}: "${STATEMENT}"`);
+      assert.equal(r.status, 0);
+      assert.match(r.json.systemMessage, new RegExp(`not active principles: ${a}`));
+      const entries: string[] = sb.run(['checkpoint', 'show', '--session', TAG]).env.data.entries.map((e: { id: string }) => e.id);
+      assert.deepEqual(entries, []);
+    });
+
+    it('a Stop reply citing one valid and one unknown id records the valid one', () => {
+      const id = setup();
+      start();
+      stop(`Applying ${id}: "${STATEMENT}" and also [P-ZZZZZZZ]`);
+      const entries: string[] = sb.run(['checkpoint', 'show', '--session', TAG]).env.data.entries.map((e: { id: string }) => e.id);
+      assert.deepEqual(entries, [id]);
     });
 
     it('the journal keeps the statement that was injected this session, not a later revision', () => {

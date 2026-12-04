@@ -89,6 +89,18 @@ describe('render, list and settings', () => {
     assert.equal(sb.run(['settings', 'set', 'inject.prompt_top_k', 'many', '--approved']).status, 2);
   });
 
+  it('settings set refuses numbers that would not read back as plain decimals or safe integers', () => {
+    const tiny = sb.run(['settings', 'set', 'inject.prompt_min_score', '0.0000001', '--approved']);
+    assert.equal(tiny.status, 2);
+    assert.equal(tiny.env.errors[0]!.code, 'E_INVALID');
+    const huge = sb.run(['settings', 'set', 'inject.prompt_top_k', '99999999999999999999', '--approved']);
+    assert.equal(huge.status, 2);
+    assert.equal(huge.env.errors[0]!.code, 'E_INVALID');
+    const r = sb.run(['settings', 'show']);
+    assert.equal(r.status, 0);
+    assert.equal(r.env.data.settings['inject.prompt_top_k'].value, 3);
+  });
+
   it('--human prints the card, and falls back to JSON', () => {
     const id = sb.commitPrinciple('Prefer small steps.');
     const shown = sb.run(['show', id, '--human']);

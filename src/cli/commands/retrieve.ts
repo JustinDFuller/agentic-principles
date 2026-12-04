@@ -82,7 +82,7 @@ export function selectRelevant(open: Open, tag: string, prompt: string, topK: nu
   }
   if (injected.length > 0) {
     const snapshots = Object.fromEntries(
-      chosen.filter((s) => injected.includes(s.id)).map((s) => [s.id, { mv: Number(s.entity.meaning_version), statement: String(s.entity.statement) }]),
+      chosen.filter((s) => injected.includes(s.id)).map((s) => [s.id, { mv: Number(s.entity.meaning_version), statement: String(s.entity.statement), maturity: String(s.entity.maturity), strength: String(s.entity.strength) }]),
     );
     markInjected(paths, tag, injected, snapshots);
   }
@@ -115,8 +115,8 @@ export function selectRelevant(open: Open, tag: string, prompt: string, topK: nu
   const pairs = kept.map((c) => c.pair);
   if (kept.length > 0) sections.push([header, ...kept.map((c) => c.line)].join('\n'));
   const text = sections.filter((x) => x !== '').join('\n\n');
-  const cue = detectCue(prompt);
-  const requirement = detectRequirementCue(prompt);
+  const cue = detectCue(prompt, tag);
+  const requirement = detectRequirementCue(prompt, tag);
   return {
     text,
     injected,

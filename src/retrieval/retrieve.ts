@@ -1,6 +1,6 @@
 import type { Registry } from '../store/registry.ts';
 import { STOPWORDS } from '../drafts/similar.ts';
-import { CUE_PHRASES, CUE_TEXT, REQUIREMENT_CUE } from '../vocabulary/vocabulary.ts';
+import { CUE_PHRASES, cueText, requirementCue } from '../vocabulary/vocabulary.ts';
 import type { YamlMap } from '../foundation/yaml.ts';
 
 const EXTRA_STOPWORDS = [
@@ -120,15 +120,15 @@ const CUE_REGEXES = CUE_PHRASES.map((p) => {
   return new RegExp(`\\b${escaped}${/[a-z]$/i.test(p) ? '\\b' : ''}`, 'i');
 });
 
-export function detectCue(prompt: string): string | undefined {
+export function detectCue(prompt: string, tag: string): string | undefined {
   const text = prompt.replace(/[\u2018\u2019]/g, "'");
-  return CUE_REGEXES.some((r) => r.test(text)) ? CUE_TEXT : undefined;
+  return CUE_REGEXES.some((r) => r.test(text)) ? cueText(tag) : undefined;
 }
 
 const REQUIREMENT_REGEXES = [/\bfor this (project|repo|repository|feature|service|app|endpoint)\b/i, /\b(must|has to|needs to) (return|be|have|support|accept|reject|respond)\b/i];
 
-export function detectRequirementCue(prompt: string): string | undefined {
-  return REQUIREMENT_REGEXES.some((r) => r.test(prompt)) ? REQUIREMENT_CUE : undefined;
+export function detectRequirementCue(prompt: string, tag: string): string | undefined {
+  return REQUIREMENT_REGEXES.some((r) => r.test(prompt)) ? requirementCue(tag) : undefined;
 }
 
 export function promptTags(registry: Registry, prompt: string): string[] {

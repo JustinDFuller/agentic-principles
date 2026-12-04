@@ -10,7 +10,7 @@ import { DRAFT_MESSAGES, MARKERS, MESSAGES } from '../../vocabulary/vocabulary.t
 import type { YamlMap, YamlValue } from '../../foundation/yaml.ts';
 import { asList, asMap, flag, openStore, parseCmd, str, summaryOf, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
-import { checkTerms, renderCard } from '../records.ts';
+import { checkTerms, renderDraftCard } from '../records.ts';
 import { raiseFirm, raiseInvalid } from './principle.ts';
 import { endpoint } from './relation.ts';
 
@@ -23,7 +23,7 @@ export function draftShow(args: string[]): CommandResult {
   const { positionals } = parseCmd(args, draftShowSpec, { min: 1, max: 1 });
   const { paths, registry } = openStore();
   const d = loadDraft(paths, positionals[0]!);
-  return { data: { draft: d, status: d.committed !== undefined ? 'committed' : 'open', card: renderCard(d.kind, d.entity, registry, d.token) } };
+  return { data: { draft: d, status: d.committed !== undefined ? 'committed' : 'open', card: renderDraftCard(d, registry) } };
 }
 
 function brief(d: Draft): Record<string, unknown> {
@@ -56,14 +56,14 @@ export function draftList(args: string[]): CommandResult {
 }
 
 export const draftDiscardSpec: CommandSpec = {
-  usage: 'draft discard <D-token>',
-  options: {},
+  usage: 'draft discard <D-token> [--abandon]',
+  options: { abandon: { type: 'boolean' } },
 };
 
 export function draftDiscard(args: string[]): CommandResult {
-  const { positionals } = parseCmd(args, draftDiscardSpec, { min: 1, max: 1 });
+  const { values, positionals } = parseCmd(args, draftDiscardSpec, { min: 1, max: 1 });
   const { paths } = openStore();
-  const d = discardDraft(paths, positionals[0]!);
+  const d = discardDraft(paths, positionals[0]!, { abandon: flag(values, 'abandon') });
   return { data: { discarded: d.token, message: `Discarded draft ${d.token}` } };
 }
 
@@ -164,6 +164,24 @@ function reservedIds(paths: Paths, token: string): Set<string> {
   return new Set(listDrafts(paths).flatMap((d) => (d.token !== token && d.pending !== undefined ? [d.pending.id] : [])));
 }
 
+function touchedIds(draft: Draft): Set<string> {
+  const into = asMap(draft.change)?.into;
+  return new Set([draft.target_id, into].filter((id): id is string => typeof id === 'string'));
+}
+
+function assertNoUnfinishedOverlap(paths: Paths, draft: Draft): void {
+  if (draft.pending !== undefined) return;
+  const mine = touchedIds(draft);
+  for (const other of listDrafts(paths)) {
+    if (other.token === draft.token || other.pending === undefined) continue;
+    const shared = [...touchedIds(other)].find((id) => mine.has(id));
+    if (shared === undefined) continue;
+    throw new PrinciplesError('E_VERSION_CONFLICT', `Draft ${other.token} has an unfinished commit that touches ${shared}`, {
+      hint: `Finish it first: principles commit ${other.token} --approved. If it can no longer finish, run: principles draft discard ${other.token} --abandon`,
+    });
+  }
+}
+
 function landedVersion(registry: Registry, draft: Draft, pending: DraftPending): number | null {
   if (draft.op === 'create' && draft.kind === 'case') {
     const rec = registry.find(pending.id, { followMerges: false });
@@ -243,6 +261,8 @@ function commitDraft(paths: Paths, registry: Registry, draft: Draft, quote: stri
       hint: 'Drop --approval-quote when committing a case draft',
     });
   }
+
+  assertNoUnfinishedOverlap(paths, draft);
 
   const entity: YamlMap = structuredClone(draft.entity);
   if (quote !== undefined && quote.trim() !== '') appendQuote(entity, quote.trim(), draft.session);

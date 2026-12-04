@@ -59,13 +59,18 @@ export function checkpointCommit(args: string[]): CommandResult {
 }
 
 export const checkpointCorrectSpec: CommandSpec = {
-  usage: 'checkpoint correct <key> --session S-… --checkpoint <id>',
-  options: { session: { type: 'string' }, checkpoint: { type: 'string' } },
+  usage: 'checkpoint correct <key> --session S-… --checkpoint <id> --approved',
+  options: { session: { type: 'string' }, checkpoint: { type: 'string' }, approved: { type: 'boolean' } },
 };
 
 export function checkpointCorrect(args: string[]): CommandResult {
   const { values, positionals } = parseCmd(args, checkpointCorrectSpec, { min: 1, max: 1 });
   const tag = requireSession(str(values, 'session'));
+  if (!flag(values, 'approved')) {
+    throw new PrinciplesError('E_NEEDS_USER', 'a correction needs the user to say this use was wrong', {
+      hint: 'Ask the user which use was wrong; run checkpoint correct with --approved only after they told you',
+    });
+  }
   const note = readStdin().trim();
   const checkpoint = checkpointArg(str(values, 'checkpoint'));
   const store = openStore();
