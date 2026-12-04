@@ -498,6 +498,7 @@ Principle P-7K3M9XQ — workshop (new, still being shaped)
 | P-I | When asking to take an action, offer to do it this once, not do it, or do something else; for actions that will recur, also offer to do it from now on without asking. | Routine actions stop needing a question once approved, a real alternative is always on the table, and every action — including a standing approval — stays my choice, with less oversight as trust is earned. | Stated by you mid-build, 2026-11-29. Also recorded in `~/.claude/CLAUDE.md` until the store exists. |
 | P-J | When the user chooses to approve an action from now on, ask how far that approval reaches: this session, this project, or all projects. | A standing approval should reach only as far as the user intends. | Your answer about reach, 2026-11-29. **Approved relation: P-J refines P-I.** Also recorded in `~/.claude/CLAUDE.md` until the store exists. |
 | P-K | Prefer asking before spending money, stating the estimated cost, even when it is small. | I want to see every spend, and the estimate makes the answer quick. | Stated by you, 2026-11-30, about rerunning the evals. **Approved relation: P-K refines P-I** (P-I's choices apply to spending, including "from now on without asking"). Also recorded in `~/.claude/CLAUDE.md` until the store exists. |
+| P-L | Before writing for someone, work out who they are and what they already know, then teach what they need as you go. | Because people can only make a real choice about things they understand, and they don't know what we know: someone who just installed the plugin knows its promise, not how it works. | Stated by you, 2026-12-04, while running onboarding ("it's our job to educate them as we walk them through the onboarding process"). Recorded in the store as P-J6YQSV2. |
 
 **Terms** (all approved):
 
@@ -510,7 +511,7 @@ Principle P-7K3M9XQ — workshop (new, still being shaped)
 
 **Open checks, run during onboarding:**
 1. P-G's rationale.
-2. Ask "why?" behind R6 (picking a card approves it) and R12 (plain, labeled cards) to find the principles behind them.
+2. Ask "why?" behind R6 (picking a card approves it) and R12 (plain, labeled cards) to find the principles behind them. R12 may come from P-L; I inferred that, and you haven't confirmed it.
 3. A proposed relation, P-F `refines` P-C. I inferred it; you haven't confirmed it.
 4. Confirm the model-default settings: `maturity.thresholds` and `strength.firming`.
 
