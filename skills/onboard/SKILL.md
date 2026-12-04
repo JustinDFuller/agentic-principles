@@ -1,6 +1,6 @@
 ---
 description: "Set up agentic-principles for this user: explain the cards, create their principle store (only with consent), choose autonomy settings, and import principles they already wrote down. Run when the user asks to set up or onboard, or runs /principles:onboard."
-allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/principles init *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles status *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles legend *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles settings show *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles settings set *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles term draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles principle draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles relation draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles commit *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles draft discard *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles render *)", "Bash(mkdir -p ~/.local/bin)", "Bash(ln -s ${CLAUDE_PLUGIN_ROOT}/principles ~/.local/bin/principles)", "Edit(~/.claude/settings.json)", "Edit(.claude/settings.local.json)", "Write(~/.claude/settings.json)", "Write(.claude/settings.local.json)", "Read", "AskUserQuestion"]
+allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/principles init *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles status *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles guide *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles settings show *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles settings set *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles term draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles principle draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles relation draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles commit *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles draft discard *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles render *)", "Bash(mkdir -p ~/.local/bin)", "Bash(ln -s ${CLAUDE_PLUGIN_ROOT}/principles ~/.local/bin/principles)", "Edit(~/.claude/settings.json)", "Edit(.claude/settings.local.json)", "Write(~/.claude/settings.json)", "Write(.claude/settings.local.json)", "Read", "AskUserQuestion"]
 ---
 
 Set up agentic-principles. The CLI is `${CLAUDE_PLUGIN_ROOT}/principles`; it is written as `principles` below. Every command prints one JSON object. Follow its `next[]`.
@@ -14,23 +14,28 @@ Everything this skill creates belongs to the user: the config, the store, a git 
 Run `principles status`.
 - If `data.initialized` is true: say it's already set up, summarize `data.counts` and `data.sources` in two lines, suggest `/principles:review`, and stop.
 
-## 2. Explain
+## 2. How this works
 
-Run `principles legend --human` and show the output in a code block. Then say, in at most three sentences:
-- you'll ask about principles as they come up;
-- a card is approved only when they pick it;
-- they can see the legend again any time with `/principles:legend`.
+Run `principles guide --human` and show the output in a code block. Then say, in one sentence: the next few questions set up how this works, each one is explained first, and every answer can be changed later. Mention that `/principles:legend` explains the parts of a card.
+
+**Teach before you ask.** The user is new here and does not know what these words mean. Before every question below, say in one or two plain sentences what it is about and how it fits the day-to-day picture from the guide. Use the wording given. Do not use other internal words. A question the user can't understand gets a guess, which is worthless.
 
 ## 3. Where the store lives
 
-Use AskUserQuestion with three questions:
-1. **Store location.** Options:
+Say: "Your principles are saved as small text files in a folder called the store. Nothing leaves your machine unless you put the folder somewhere shared."
+
+Use AskUserQuestion with three questions. Before the call, add these two lines to your message so they are read first:
+- "Git is a tool that keeps a history of changes. If you use it on the store, you can see how your principles changed and copy them to another computer."
+- "A terminal command lets you run `principles` yourself, outside Claude, for example to list your principles."
+
+Questions:
+1. **Where should your principle store live?** (header `Store`). Options:
    - `~/.principles/store` (description: "the default");
    - `Somewhere else` (description: "type the path in Other").
-2. **Version the store with git?** Options:
+2. **Keep a history of the store with git?** (header `Git`). Options:
    - `Yes, git init it` (description: "you can push it anywhere later");
    - `No git`.
-3. **Make `principles` a terminal command?** Options:
+3. **Make `principles` a terminal command?** (header `Terminal`). Options:
    - `Yes, link it` (description: `adds a symlink at ~/.local/bin/principles`);
    - `No`.
 
@@ -40,7 +45,9 @@ Then:
 
 ## 3b. Let the CLI run without a prompt each time
 
-Outside a skill, every `principles` command asks for Bash permission. Ask, with AskUserQuestion: "Allow the principles CLI to run without asking each time?" Options:
+Say: "I save and check principles by running a small program called `principles`. Claude Code normally asks you before each run. That gets noisy, so you can allow it once."
+
+Ask, with AskUserQuestion: "Allow the principles program to run without asking each time?" (header `Permission`). Options:
 - `Allow it, in all projects` (description: `adds Bash(${CLAUDE_PLUGIN_ROOT}/principles *) to ~/.claude/settings.json`)
 - `Allow it, in this project only` (description: "adds the same rule to .claude/settings.local.json here")
 - `Keep asking`
@@ -52,26 +59,20 @@ If they pick one of the allow options:
 3. Write the file back.
 4. Tell them that a plugin update changes this path, so the rule may need refreshing after an update.
 
-## 4. Autonomy settings
+## 4. How much to ask
 
-Run `principles settings show`. Explain that the defaults (the `hands-on` profile) ask the most and act the least on their own.
+Run `principles settings show`. The questions are in `data.questions`, keyed by setting. Until the user says otherwise, the plugin asks the most and acts the least on its own.
 
-Use AskUserQuestion: "Keep the hands-on defaults, or change some?"
-- `Keep the defaults`
-- `Change some` (description: "pick which in the next question")
+Ask these three settings, one question at a time, in this order: `ask.policy`, `checkpoint.review`, `maturity.promotion`. For each one:
+1. Say its `explain` line.
+2. Use AskUserQuestion with exactly its `question`, its `header`, and its `options` (each option's `label` and `description`). Never mark one (Recommended). The option that says "Current value" is what applies if they change nothing.
+3. If they chose an option other than the current one, run `principles settings set <key> <value> --approved`, with that option's `value`. If they typed something in Other, read it: if it means one of the options, use that option's `value`; if it is a question, answer it and ask again; otherwise explain in one sentence what the options do differently and ask again.
 
-If they chose `Change some`, ask a multi-select question listing these settings, each with its current value in the description: `ask.policy`, `ask.headless`, `checkpoint.review`, `checkpoint.unreviewed_at_session_end`, `maturity.promotion`. For each one they pick, ask for the value: the options are its allowed values. Then run `principles settings set <key> <value> --approved`.
-
-Then tell them these values are model defaults and ask whether each one is right (one question each, multi-select not needed):
-- `maturity.thresholds.tested.confirmed_uses` (3)
-- `maturity.thresholds.stable.confirmed_uses` (10)
-- `maturity.thresholds.stable.sessions` (3)
-- `strength.firming` (`at_stable`)
-- `inject.prompt_min_score` (2.5)
-
-The options for each are: `Keep <value>`, plus one or two alternatives. Never mark one (Recommended). Run `principles settings set <key> <value> --approved` for each change.
+Then say that other settings exist (what to do with unreviewed uses, runs with no one watching, how many confirmed uses earn trust, how readily principles are brought up, and when firmer wording is offered), that the current values are safe starting points, and that `/principles:review` can change them once they have seen the plugin work.
 
 ## 5. Import principles they already wrote down
+
+Say: "If you have already written down beliefs about how work should be done, I can turn them into principles now, so you don't start from nothing. I show you each one and save it only if you approve."
 
 Ask: "Do you have principles written down already, such as in a plan, in notes, or in CLAUDE.md?"
 - `Yes, I'll point you to it` (description: "give the path in Other")
@@ -101,8 +102,10 @@ Leave the source file exactly as it is. If it's `~/.claude/CLAUDE.md`, it's the 
 
 ## 6. Open questions
 
+Say: "Some of your notes left questions open. I'll ask each one as a principle check: a card with my best guess and some choices."
+
 If the source listed open questions or checks (for example, "P-G's rationale" or "ask why behind R6"), ask about each one now, as a Principle check (`principles:new` skill).
 
 ## 7. Done
 
-Run `principles render index --human` and show it. Say that from now on principles are injected at the start of each session, and that you'll ask when something new comes up.
+Run `principles render index --human` and show it. Say that from now on the agent sees your principles at the start of each session, and will ask you a principle check when you correct it or state a preference.

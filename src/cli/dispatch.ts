@@ -9,7 +9,7 @@ import { principleDraft, principleDraftSpec, principleMerge, principleMergeSpec,
 import { indexRebuild, indexRebuildSpec } from './commands/indexcmd.ts';
 import { journalRecord, journalRecordSpec } from './commands/journal.ts';
 import { help, helpSpec, type CommandListing } from './commands/help.ts';
-import { legend, legendSpec, list, listSpec, renderCmd, renderCmdSpec, show, showSpec } from './commands/read.ts';
+import { guide, guideSpec, legend, legendSpec, list, listSpec, renderCmd, renderCmdSpec, show, showSpec } from './commands/read.ts';
 import { relationDraft, relationDraftSpec, relationRetire, relationRetireSpec } from './commands/relation.ts';
 import { gate, gateSpec, resolveCmd, resolveCmdSpec } from './commands/resolve.ts';
 import { protocol, protocolSpec } from './commands/protocol.ts';
@@ -36,6 +36,7 @@ export const COMMANDS: CommandTable = {
   list: leaf(listSpec, list),
   show: leaf(showSpec, show),
   legend: leaf(legendSpec, legend),
+  guide: leaf(guideSpec, guide),
   commit: leaf(commitSpec, commit),
   principle: {
     draft: leaf(principleDraftSpec, principleDraft),

@@ -3,7 +3,7 @@ import { PrinciplesError } from '../../foundation/errors.ts';
 import { kindOfId, normalizeId, RECORD_KINDS, type RecordKind } from '../../records/ids.ts';
 import { maturityEvidence, thresholdsFrom } from '../../checkpoints/maturity.ts';
 import { getSetting } from '../../settings/settings.ts';
-import { MESSAGES, renderIndexLine, renderLegend, renderRelationLine } from '../../vocabulary/vocabulary.ts';
+import { MESSAGES, renderIndexLine, renderGuide, renderLegend, renderRelationLine } from '../../vocabulary/vocabulary.ts';
 import type { YamlMap } from '../../foundation/yaml.ts';
 import { asList, asMap, openStore, parseCmd, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
@@ -121,8 +121,18 @@ export function legend(args: string[]): CommandResult {
   return { data: { text: renderLegend() } };
 }
 
+export const guideSpec: CommandSpec = {
+  usage: 'guide',
+  options: {},
+};
+
+export function guide(args: string[]): CommandResult {
+  parseCmd(args, guideSpec);
+  return { data: { text: renderGuide() } };
+}
+
 export const renderCmdSpec: CommandSpec = {
-  usage: 'render card <id|D-token> | render legend | render index [--budget N]',
+  usage: 'render card <id|D-token> | render legend | render guide | render index [--budget N]',
   options: { budget: { type: 'string' } },
 };
 
@@ -130,6 +140,7 @@ export function renderCmd(args: string[]): CommandResult {
   const { values, positionals } = parseCmd(args, renderCmdSpec, { min: 1, max: 2 });
   const sub = positionals[0]!;
   if (sub === 'legend') return legend([]);
+  if (sub === 'guide') return guide([]);
   if (sub === 'card') {
     if (positionals.length !== 2) throw new PrinciplesError('E_USAGE', 'render card needs an id or draft token', { hint: 'Usage: principles render card <id|D-token>' });
     const { paths, registry } = openStore();
@@ -150,7 +161,7 @@ export function renderCmd(args: string[]): CommandResult {
     const budget = rawBudget !== undefined ? Number(rawBudget) : Number(getSetting(config, 'inject.index_max_chars'));
     return { data: renderIndex(registry.list('principle').filter((r) => r.entity.status === 'active').map((r) => r.entity), budget) };
   }
-  throw new PrinciplesError('E_USAGE', `unknown render target "${sub}"`, { hint: 'Use: render card <id|D-token>, render legend, or render index' });
+  throw new PrinciplesError('E_USAGE', `unknown render target "${sub}"`, { hint: 'Use: render card <id|D-token>, render legend, render guide, or render index' });
 }
 
 function groupOf(p: YamlMap): number {

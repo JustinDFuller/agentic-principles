@@ -92,12 +92,8 @@ export function wrap(text: string, width: number, indent: string): string[] {
 }
 
 function field(label: string, value: string): string {
-  const head = `  ${`${label}:`.padEnd(LABEL_WIDTH - 1)} `;
+  const head = `  ${(label === '' ? '' : `${label}:`).padEnd(LABEL_WIDTH - 1)} `;
   return head + wrap(value, WIDTH - head.length, ' '.repeat(head.length)).join('\n');
-}
-
-function oneLine(label: string, value: string): string {
-  return `  ${`${label}:`.padEnd(LABEL_WIDTH - 1)} ${flat(value)}`;
 }
 
 function quoted(statement: string, head = '  '): string {
@@ -172,9 +168,8 @@ export function renderPrincipleCard(p: YamlMap, opts: CardOptions = {}): string 
   const exceptions = list(p.exceptions).filter((e): e is string => typeof e === 'string');
   if (exceptions.length > 0) lines.push(field('Except', exceptions.join('; ')));
   if (opts.draftToken !== undefined) {
-    for (const e of list(p.examples).map(map)) {
-      if (str(e.text) !== '') lines.push(oneLine('Examples', `${str(e.polarity)}: ${str(e.text)}`));
-    }
+    const examples = list(p.examples).map(map).filter((e) => str(e.text) !== '');
+    examples.forEach((e, i) => lines.push(field(i === 0 ? 'Examples' : '', `${str(e.polarity)}: ${str(e.text)}`)));
   }
   lines.push(field('Source', sourceLine(map(p.provenance), str(p.created_at))));
   return lines.join('\n');
@@ -340,6 +335,163 @@ export function renderLegend(): string {
       [MARKERS.checkpoint, 'what I logged this turn, for you to confirm'],
     ] as const).map(([m, d]) => `  ${m.padEnd(22)} ${d}`),
   ].join('\n');
+}
+
+export const GUIDE_LINES = [
+  'How this works',
+  '',
+  '  As you work, I watch for two things: you correcting me, or telling me what you prefer.',
+  '  When I notice one, I ask you a "principle check". It is a short card with the belief I think you hold, and some choices.',
+  '  Nothing is saved unless you pick it.',
+  '  Later, when I use a saved principle, I name it in my reply, like [P-…].',
+  '  At a "checkpoint" I list the principles I used and ask whether I used them well.',
+  '  A new principle starts as "workshop": I use it, and you check every use.',
+  '  Each use you confirm builds trust. It becomes "tested", then "stable".',
+  '  A stable principle is used without asking each time. You can still change or retire it.',
+  '',
+  'Setup asks a few questions about how much to ask and when. Each one starts with what it controls.',
+] as const;
+
+export function renderGuide(): string {
+  return GUIDE_LINES.flatMap((l) => {
+    const lead = l.slice(0, l.length - l.trimStart().length);
+    return l === '' ? [''] : wrap(l, WIDTH - lead.length, '').map((x) => `${lead}${x}`);
+  }).join('\n');
+}
+
+export interface SettingOption {
+  label: string;
+  value: string;
+  description: string;
+}
+
+export interface SettingQuestion {
+  question: string;
+  header: string;
+  explain: string;
+  options: SettingOption[];
+}
+
+export const SETTING_QUESTIONS: Record<string, SettingQuestion> = {
+  'ask.policy': {
+    question: 'When I notice a correction or a preference, when should I ask you about it?',
+    header: 'When to ask',
+    explain:
+      'When you correct me or tell me what you prefer, I can ask about turning it into a principle. Asking right away interrupts your work more, but you answer while it is fresh.',
+    options: [
+      { label: 'Right away', value: 'immediate', description: 'I stop and ask as soon as I notice.' },
+      { label: "Only if I'm stuck", value: 'reversibility', description: "I ask right away only when I can't go on without your answer. Otherwise I keep working and ask later." },
+      { label: 'At the end', value: 'batch', description: 'I keep working and ask my questions together when I am done.' },
+    ],
+  },
+  'checkpoint.review': {
+    question: 'Which of my uses of your principles should I ask you to check?',
+    header: 'Checkpoints',
+    explain:
+      'At a checkpoint I list the principles I used and ask whether I used them right. Your answers are how a principle earns trust. Checking fewer uses is quieter. Checking every use gives you the most control.',
+    options: [
+      { label: 'New and tested ones', value: 'by_maturity', description: 'I ask about workshop and tested principles. Stable ones are logged without asking.' },
+      { label: 'Every use', value: 'all', description: 'I ask about every use, even of stable principles.' },
+      { label: 'All at once, next session', value: 'session_end', description: 'I don\'t ask during the session. When it ends, I keep the uses, and you review them together at the start of your next session.' },
+    ],
+  },
+  'checkpoint.unreviewed_at_session_end': {
+    question: 'If a session ends before you review my uses, what should happen to them?',
+    header: 'Unreviewed',
+    explain: 'Sometimes you close a session before answering a checkpoint. This decides what happens to those uses. Only confirmed uses count toward trust.',
+    options: [
+      { label: 'Keep for next time', value: 'hold', description: 'I hold them and ask again in a later session.' },
+      { label: 'Count them as right', value: 'commit', description: 'I count them as confirmed without asking. A wrong use can then earn trust unnoticed.' },
+      { label: 'Throw them away', value: 'discard', description: 'I forget them. They do not count toward trust.' },
+    ],
+  },
+  'maturity.promotion': {
+    question: 'When a principle has earned trust, should I move it up on my own?',
+    header: 'Promotion',
+    explain:
+      'A principle moves from workshop to tested to stable after enough uses you confirmed. A higher level means I check it with you less. I can wait for your yes, or move it up myself.',
+    options: [
+      { label: 'Ask me first', value: 'propose', description: 'I tell you at a checkpoint when a principle is ready, and you decide.' },
+      { label: 'Do it automatically', value: 'auto', description: 'It moves up when you save a checkpoint that reaches the bar.' },
+    ],
+  },
+  'ask.headless': {
+    question: 'When no one is there to answer, what should I do?',
+    header: 'Unattended',
+    explain: "Sometimes I run with nobody watching, such as a background job. I can't ask a question then. This decides what I do instead. It does not affect normal chats.",
+    options: [
+      { label: 'Stop and show the question', value: 'halt', description: 'I stop at the decision and put the question in my reply, so you can answer later.' },
+      { label: 'Guess and flag it', value: 'assume_and_flag', description: 'I go on with my best guess and mark it as an assumption for you to check.' },
+      { label: 'Only use what is saved', value: 'apply_only', description: 'I use principles you already approved and raise no new questions.' },
+    ],
+  },
+  'maturity.thresholds.tested.confirmed_uses': {
+    question: 'How many confirmed uses should a new principle need to become tested?',
+    header: 'To tested',
+    explain: 'A new principle starts in workshop. Each use you confirm at a checkpoint counts. Fewer uses means trust arrives sooner, on less proof.',
+    options: [
+      { label: '2 uses', value: '2', description: 'Trusted sooner, on less proof.' },
+      { label: '3 uses', value: '3', description: 'A middle path.' },
+      { label: '5 uses', value: '5', description: 'Trusted later, on more proof.' },
+    ],
+  },
+  'maturity.thresholds.stable.confirmed_uses': {
+    question: 'How many confirmed uses should a tested principle need to become stable?',
+    header: 'To stable',
+    explain: 'Stable principles are used without checking each time, so this is the bar for trusting one fully.',
+    options: [
+      { label: '5 uses', value: '5', description: 'Fully trusted sooner, on less proof.' },
+      { label: '10 uses', value: '10', description: 'A middle path.' },
+      { label: '20 uses', value: '20', description: 'Fully trusted later, on more proof.' },
+    ],
+  },
+  'maturity.thresholds.stable.sessions': {
+    question: 'How many separate sessions should those uses be spread over?',
+    header: 'Sessions',
+    explain: 'Uses spread over several sessions show a principle holds up in different work, not just one afternoon.',
+    options: [
+      { label: '2 sessions', value: '2', description: 'Less spread needed.' },
+      { label: '3 sessions', value: '3', description: 'A middle path.' },
+      { label: '5 sessions', value: '5', description: 'More spread needed.' },
+    ],
+  },
+  'strength.firming': {
+    question: 'Once a principle is trusted, should I offer to make its wording firmer?',
+    header: 'Firmer words',
+    explain:
+      'New principles are worded softly, such as "prefer" instead of "always", even if you spoke strongly. Once trusted, I can offer a firmer version. You approve or decline it.',
+    options: [
+      { label: 'When it is stable', value: 'at_stable', description: 'I offer a firmer version once the principle is stable.' },
+      { label: 'When it is tested', value: 'at_tested', description: 'I offer a firmer version sooner, once it is tested.' },
+      { label: 'Never', value: 'never_offer', description: 'I keep the wording as it is.' },
+    ],
+  },
+  'inject.prompt_min_score': {
+    question: 'How readily should I bring up your principles?',
+    header: 'Relevance',
+    explain:
+      'Each time you send a message, I look for saved principles that relate to it. This sets how closely one must match before I bring it up. You cannot judge this before you have seen it work, so it is fine to keep it and change it later.',
+    options: [
+      { label: 'Only when clearly related', value: '3.5', description: 'I bring up fewer principles, only close matches (match score 3.5).' },
+      { label: 'When fairly related', value: '2.5', description: 'A middle path (match score 2.5).' },
+      { label: 'When loosely related', value: '2.0', description: 'I bring up more principles, even loose matches (match score 2.0).' },
+    ],
+  },
+};
+
+export function settingQuestions(current: Record<string, string | number>): Record<string, SettingQuestion> {
+  const out: Record<string, SettingQuestion> = {};
+  for (const [key, q] of Object.entries(SETTING_QUESTIONS)) {
+    const now = current[key];
+    const isNow = (o: SettingOption): boolean => now !== undefined && (o.value === String(now) || Number(o.value) === now);
+    const matched = q.options.some(isNow);
+    out[key] = {
+      ...q,
+      explain: matched || now === undefined ? q.explain : `${q.explain} It is currently set to ${now}.`,
+      options: q.options.map((o) => (isNow(o) ? { ...o, description: `Current value. ${o.description}` } : o)),
+    };
+  }
+  return out;
 }
 
 export const CHECKPOINT_OPTIONS = ['Looks right — save', "Something's wrong", 'Review later'] as const;

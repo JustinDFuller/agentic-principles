@@ -1,5 +1,6 @@
 import { PrinciplesError } from '../../foundation/errors.ts';
 import { effectiveSettings, validateSettingKey, withSetting } from '../../settings/settings.ts';
+import { settingQuestions } from '../../vocabulary/vocabulary.ts';
 import { assertCanApprove } from '../../sessions/sessions.ts';
 import { loadConfig, writeConfig } from '../../store/config.ts';
 import { withConfigLock } from '../../store/lock.ts';
@@ -14,7 +15,9 @@ export const settingsShowSpec: CommandSpec = {
 export function settingsShow(args: string[]): CommandResult {
   parseCmd(args, settingsShowSpec);
   const { config } = openStore();
-  return { data: { profile: config.profile, settings: effectiveSettings(config) } };
+  const settings = effectiveSettings(config);
+  const current = Object.fromEntries(Object.entries(settings).map(([k, v]) => [k, v.value]));
+  return { data: { profile: config.profile, settings, questions: settingQuestions(current) } };
 }
 
 export const settingsSetSpec: CommandSpec = {

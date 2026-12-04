@@ -16,7 +16,7 @@ agentic-principles finds out a user's principles, stores them, and gives them to
 | Checkpoints | `src/checkpoints/` | The session journal of principles applied, the checkpoint the user reviews, and maturity computed from confirmed uses. |
 | Sessions | `src/sessions/` | Per-session state: turn, injected principles, attended or not, open conflicts. |
 | Settings | `src/settings/` | Profiles (`hands-on`) and validated overrides. |
-| Vocabulary | `src/vocabulary/` | Every sentence a user or agent reads: cards, legend, checkpoint, markers, the protocol card, hook reasons. |
+| Vocabulary | `src/vocabulary/` | Every sentence a user or agent reads: cards, legend, the how-it-works guide, onboarding settings questions, checkpoint, markers, the protocol card, hook reasons. |
 | CLI | `src/cli/` | `principles …`: one JSON envelope per command, stable exit codes. The only writer of the store. |
 | Claude Code adapter | `src/adapters/claude-code/` | Hook translators: Claude Code hook JSON in, CLI behavior, Claude Code hook JSON out. |
 
