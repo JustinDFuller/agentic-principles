@@ -1,0 +1,14 @@
+{
+  "name": "agentic-principles",
+  "description": "An agent that works from your principles instead of the model's defaults",
+  "owner": {
+    "name": "Justin Fuller"
+  },
+  "plugins": [
+    {
+      "name": "principles",
+      "source": "./",
+      "description": "Finds out what you consider good, records it as principles, and works from them instead of the model's defaults"
+    }
+  ]
+}

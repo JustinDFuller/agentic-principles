@@ -1,6 +1,5 @@
 {
   "name": "principles",
-  "version": "0.1.0",
   "description": "A principle-first agent: finds out what you consider good, records it as principles, and works from them instead of the model's defaults",
   "author": {
     "name": "Justin Fuller"

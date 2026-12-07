@@ -9,19 +9,28 @@ A principle-first agent. It finds out what you consider "good", records those pr
 
 Version 1 is built and under review. It has not yet been used day to day.
 
-## Try it
+## Install
 
-Run Claude Code with this repo as a plugin, then run onboarding:
+Needs Node 22.18 or later. In your shell:
+
+```sh
+claude plugin marketplace add JustinDFuller/agentic-principles
+claude plugin install principles@agentic-principles
+```
+
+Then start Claude Code and run `/principles:onboard`. It explains how the plugin works as it sets it up.
+
+To get updates, run `claude plugin update principles@agentic-principles`, or turn on auto-update for the `agentic-principles` marketplace under **Marketplaces** in `/plugin`.
+
+## Work on the plugin
+
+To run Claude Code against a local checkout instead of the installed copy:
 
 ```sh
 claude --plugin-dir <path to this repo>
 ```
 
-```
-/principles:onboard
-```
-
-Needs Node 22.18 or later.
+Edits take effect at the next session, or after `/reload-plugins`.
 
 ## Read more
 

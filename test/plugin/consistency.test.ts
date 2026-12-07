@@ -35,6 +35,16 @@ describe('plugin consistency', () => {
     assert.equal(JSON.parse(read('.claude-plugin/plugin.json')).name, 'principles');
   });
 
+  it('the repo is its own marketplace, listing the plugin at its root under the same name, with no pinned version', () => {
+    const manifest = JSON.parse(read('.claude-plugin/plugin.json'));
+    const market = JSON.parse(read('.claude-plugin/marketplace.json'));
+    assert.equal(market.name, 'agentic-principles');
+    assert.equal(typeof market.owner?.name, 'string');
+    assert.deepEqual(market.plugins.map((p: { name: string; source: string }) => [p.name, p.source]), [[manifest.name, './']]);
+    assert.equal(manifest.version, undefined);
+    assert.equal(market.plugins[0].version, undefined);
+  });
+
   it('every skill has front matter with a description', () => {
     assert.ok(skills.length >= 6);
     for (const s of skills) assert.match(read(s), /^---\n(?:[^\n]*\n)*?description: ".+"\n(?:[^\n]*\n)*?---\n/, s);

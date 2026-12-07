@@ -1,6 +1,6 @@
 ---
 description: "Set up agentic-principles for this user: explain the cards, create their principle store (only with consent), choose autonomy settings, and import principles they already wrote down. Run when the user asks to set up or onboard, or runs /principles:onboard."
-allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/principles init *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles status *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles guide *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles settings show *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles settings set *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles term draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles principle draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles relation draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles commit *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles draft discard *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles render *)", "Bash(mkdir -p ~/.local/bin)", "Bash(ln -s ${CLAUDE_PLUGIN_ROOT}/principles ~/.local/bin/principles)", "Edit(~/.claude/settings.json)", "Edit(.claude/settings.local.json)", "Write(~/.claude/settings.json)", "Write(.claude/settings.local.json)", "Read", "AskUserQuestion"]
+allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/principles init *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles status *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles guide *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles settings show *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles settings set *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles term draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles principle draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles relation draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles commit *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles draft discard *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles render *)", "Bash(mkdir -p ~/.local/bin)", "Bash(ln -s ${CLAUDE_PLUGIN_ROOT}/principles ~/.local/bin/principles)", "Bash(ln -s ~/.claude/plugins/marketplaces/agentic-principles/principles ~/.local/bin/principles)", "Edit(~/.claude/settings.json)", "Edit(.claude/settings.local.json)", "Write(~/.claude/settings.json)", "Write(.claude/settings.local.json)", "Read", "AskUserQuestion"]
 ---
 
 Set up agentic-principles. The CLI is `${CLAUDE_PLUGIN_ROOT}/principles`; it is written as `principles` below. Every command prints one JSON object. Follow its `next[]`.
@@ -41,7 +41,7 @@ Questions:
 
 Then:
 - Run `principles init --store <chosen path>`, adding `--git` if they chose git. If `ok` is false, show `errors[0].message` and `hint`, and stop.
-- If they chose the link: run `mkdir -p ~/.local/bin` and then `ln -s ${CLAUDE_PLUGIN_ROOT}/principles ~/.local/bin/principles`. If the link already exists, say so and leave it.
+- If they chose the link: run `mkdir -p ~/.local/bin`, then make the link. If `${CLAUDE_PLUGIN_ROOT}` is inside `~/.claude/plugins/cache/`, the plugin was installed from the marketplace and that folder changes with each update, so link to the marketplace copy, which stays put: `ln -s ~/.claude/plugins/marketplaces/agentic-principles/principles ~/.local/bin/principles`. Otherwise run `ln -s ${CLAUDE_PLUGIN_ROOT}/principles ~/.local/bin/principles`. If the link already exists, say so and leave it.
 
 ## 3b. Let the CLI run without a prompt each time
 
