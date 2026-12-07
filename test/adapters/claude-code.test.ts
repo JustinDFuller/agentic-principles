@@ -42,6 +42,7 @@ describe('claude-code hooks', () => {
   const EARLIER = sessionTag('earlier');
   const start = (source = 'startup') => hook('session-start', { session_id: SID, source });
   const ctxOf = (r: ReturnType<typeof hook>): string => r.json.hookSpecificOutput.additionalContext;
+  const sessionFile = (): Record<string, unknown> => JSON.parse(readFileSync(join(sb.state, 'sessions', `${TAG}.json`), 'utf8')) as Record<string, unknown>;
   const setup = (): string => {
     sb.init();
     return sb.commitPrinciple(STATEMENT, KEYWORDS);
@@ -446,7 +447,7 @@ describe('claude-code hooks', () => {
       stop(`I read the module first.\n\nApplying ${id}: "${STATEMENT}" so the change adds no new flag.`);
       const shown = sb.run(['checkpoint', 'show', '--session', TAG]).env.data;
       const text = shown.text.replace(/\n {2,}/g, ' ');
-      assert.ok(text.includes('You said:      "Please keep the change small"'));
+      assert.ok(text.includes('Your message:  "Please keep the change small"'));
       assert.ok(text.includes(`I wrote:       "Applying ${id}: "${STATEMENT}" so the change adds no new flag."`));
       assert.ok(text.includes('What changed:  so the change adds no new flag.'));
       assert.ok(!text.includes('I read the module first.'));
@@ -460,6 +461,46 @@ describe('claude-code hooks', () => {
           'Because flags left in place become untested permanent branches.',
         ],
       );
+    });
+
+    it('an automated report after the user message keeps the user message, and the checkpoint says the turn was automated', () => {
+      const id = setup();
+      start();
+      hook('prompt', { session_id: SID, prompt: 'Please keep the change small' });
+      hook('prompt', { session_id: SID, prompt: 'Another Claude session sent a message: [Subagent hand-back] The helper found two call sites.' });
+      assert.equal(sessionFile().turn_request, 'Please keep the change small');
+      stop(`Applying ${id}: "${STATEMENT}" so the change adds no new flag.`);
+      const shown = sb.run(['checkpoint', 'show', '--session', TAG]).env.data;
+      assert.ok(shown.text.includes('Your message:  "Please keep the change small"'));
+      assert.ok(shown.text.includes('This turn:     started by an automated report, not by you'));
+      assert.equal(shown.entries[0].automated, true);
+    });
+
+    it('a turn started by the user has no automated line and no automated flag', () => {
+      const id = setup();
+      start();
+      hook('prompt', { session_id: SID, prompt: 'Please keep the change small' });
+      stop(`Applying ${id}: "${STATEMENT}" so the change adds no new flag.`);
+      assert.ok(!showText().includes('This turn:'));
+      assert.equal(sb.run(['checkpoint', 'show', '--session', TAG]).env.data.entries[0].automated, undefined);
+    });
+
+    it('a turn started by an automated report before any user message says the message was not recorded', () => {
+      const id = setup();
+      start();
+      hook('prompt', { session_id: SID, prompt: '<task-notification>Build passed</task-notification>' });
+      stop(`Applying ${id}: "${STATEMENT}" so the change adds no new flag.`);
+      assert.ok(showText().includes('Your message:  (not recorded)'));
+      assert.ok(showText().includes('This turn:     started by an automated report, not by you'));
+    });
+
+    it('every line stays within 72 columns when the turn was automated and the user message is long', () => {
+      const id = setup();
+      start();
+      hook('prompt', { session_id: SID, prompt: `${Array.from({ length: 60 }, (_, i) => `word${i}`).join(' ')} ${'y'.repeat(90)}` });
+      hook('prompt', { session_id: SID, prompt: '[SYSTEM NOTIFICATION - NOT USER INPUT] Build passed' });
+      stop(`Applying ${id}: "${STATEMENT}" ${Array.from({ length: 80 }, (_, i) => `part${i}`).join(' ')} ${'z'.repeat(90)}`);
+      for (const line of showText().split('\n')) assert.ok(line.length <= 72, line);
     });
 
     it('a request is one line, and one longer than 240 characters is cut with an ellipsis', () => {
@@ -566,7 +607,7 @@ describe('claude-code hooks', () => {
       stop(`Applying ${id}: "${STATEMENT}" so the change adds no new flag.`);
       const labelled = showText()
         .split('\n')
-        .filter((l) => /^ {4}(You said|I wrote|What changed|Reason):/.test(l));
+        .filter((l) => /^ {4}(Your message|I wrote|What changed|Reason):/.test(l));
       assert.equal(labelled.length, 4);
       const valueColumn = (l: string): number => l.match(/^ {4}[A-Za-z ]+:\s+/)![0].length;
       assert.equal(new Set(labelled.map(valueColumn)).size, 1);
@@ -582,6 +623,40 @@ describe('claude-code hooks', () => {
       writeFileSync(file, `${JSON.stringify(line)}\n`);
       assert.equal(showId(), withEffect);
     });
+  });
+
+  describe('automated prompts', () => {
+    const AUTOMATED = [
+      'Another Claude session sent a message: [Subagent hand-back] Done.',
+      '[SYSTEM NOTIFICATION - NOT USER INPUT] Build passed.',
+      '[SYSTEM NOTIFICATION] Build passed.',
+      '[Subagent hand-back] Done.',
+      '<task-notification>Build passed</task-notification>',
+      '<system-reminder>Plan mode is on.</system-reminder>',
+      '  \n<system-reminder>Trimmed first.</system-reminder>',
+      'Here is the result: <task-notification>Build passed</task-notification>',
+    ];
+    const HUMAN = ['Please keep the change small', 'I read that [SYSTEM NOTIFICATION] banner in a doc', ''];
+
+    for (const prompt of AUTOMATED) {
+      it(`a prompt starting or containing an automated marker is automated: ${JSON.stringify(prompt)}`, () => {
+        setup();
+        start();
+        hook('prompt', { session_id: SID, prompt });
+        assert.equal(sessionFile().turn_automated, true);
+        assert.equal(sessionFile().turn_request, undefined);
+      });
+    }
+
+    for (const prompt of HUMAN) {
+      it(`ordinary user text is not automated: ${JSON.stringify(prompt)}`, () => {
+        setup();
+        start();
+        hook('prompt', { session_id: SID, prompt });
+        assert.equal(sessionFile().turn_automated, false);
+        assert.equal(sessionFile().turn_request, prompt);
+      });
+    }
   });
 
   describe('hook input invariants', () => {

@@ -25,6 +25,7 @@ export interface JournalEntry {
   statement: string;
   where?: string;
   request?: string;
+  automated?: boolean;
   passage?: string;
   effect?: string;
   rationale?: string;
@@ -34,6 +35,7 @@ export interface JournalEntry {
 
 export interface AppliedContext {
   request?: string;
+  automated?: boolean;
   passages?: Record<string, string>;
   effects?: Record<string, string>;
 }
@@ -55,7 +57,8 @@ function isJournalEntry(v: unknown): v is JournalEntry {
     typeof e.mv === 'number' &&
     (REVIEW_KINDS as readonly unknown[]).includes(e.review) &&
     (ENTRY_STATUSES as readonly unknown[]).includes(e.status) &&
-    ['where', 'request', 'passage', 'effect', 'rationale'].every((k) => e[k] === undefined || typeof e[k] === 'string')
+    ['where', 'request', 'passage', 'effect', 'rationale'].every((k) => e[k] === undefined || typeof e[k] === 'string') &&
+    (e.automated === undefined || typeof e.automated === 'boolean')
   );
 }
 
@@ -208,6 +211,7 @@ export function recordApplied(
           statement,
           ...(where !== undefined && where !== '' ? { where } : {}),
           ...(context?.request ? { request: context.request } : {}),
+          ...(context?.automated === true ? { automated: true } : {}),
           ...(passage ? { passage } : {}),
           ...(effect ? { effect } : {}),
           ...(rationale !== '' ? { rationale } : {}),

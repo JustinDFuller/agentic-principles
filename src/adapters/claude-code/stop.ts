@@ -18,6 +18,7 @@ export function stop({ input, paths, tag }: HookCtx): string | undefined {
   if (active.length > 0) {
     recordApplied(registry, config, paths, tag, active, undefined, session.injected_meaning, {
       request: session.turn_request,
+      automated: session.turn_automated === true,
       passages: citationPassages(message),
       effects: citationEffects(message),
     });

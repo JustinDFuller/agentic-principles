@@ -148,6 +148,7 @@ export function buildCheckpoint(ctx: Ctx, tag: string, opts: { markShown?: boole
       statement: e.statement,
       ...(e.where !== undefined ? { where: e.where } : {}),
       ...(e.request !== undefined ? { request: e.request } : {}),
+      ...(e.automated !== undefined ? { automated: e.automated } : {}),
       ...(e.passage !== undefined ? { passage: e.passage } : {}),
       ...(e.effect !== undefined ? { effect: e.effect } : {}),
       ...(e.rationale !== undefined ? { rationale: e.rationale } : {}),

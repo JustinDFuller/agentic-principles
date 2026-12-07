@@ -71,14 +71,14 @@ describe('journal, checkpoint and maturity (CLI)', () => {
         'Principle checkpoint — this turn',
         `  Applied  ${w}  (workshop)`,
         `    "${WORKSHOP}"`,
-        '    You said:      (not recorded)',
+        '    Your message:  (not recorded)',
         '    I wrote:       (not recorded)',
         '    What changed:  (not recorded)',
         '    Reason:        Because flags left in place become untested permanent',
         '                   branches.',
         `  Applied  ${t}  (tested)`,
         `    "${TESTED}"`,
-        '    You said:      (not recorded)',
+        '    Your message:  (not recorded)',
         '    I wrote:       (not recorded)',
         '    What changed:  (not recorded)',
         '    Reason:        Because flags left in place become untested permanent',
@@ -102,7 +102,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
         'Principle checkpoint — this turn',
         `  Applied  ${t}  (tested)`,
         `    "${TESTED}"`,
-        '    You said:      (not recorded)',
+        '    Your message:  (not recorded)',
         '    I wrote:       (not recorded)',
         '    What changed:  (not recorded)',
         '    Reason:        Because flags left in place become untested permanent',
@@ -477,7 +477,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     writeFileSync(file, `${JSON.stringify(old)}\n`);
     const r = sb.run(['checkpoint', 'show', '--session', S1]);
     assert.equal(r.status, 0, r.stdout);
-    assert.ok(r.env.data.text.includes('    You said:      (not recorded)'));
+    assert.ok(r.env.data.text.includes('    Your message:  (not recorded)'));
     assert.ok(r.env.data.text.includes('    I wrote:       (not recorded)'));
     assert.ok(r.env.data.text.includes('    What changed:  (not recorded)'));
     assert.ok(!r.env.data.text.includes('Reason:'));
@@ -516,6 +516,26 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     assert.equal(r.status, 2);
     assert.equal(r.env.errors[0]!.code, 'E_STATE_DAMAGED');
     assert.match(r.env.errors[0]!.message, /turn_request is not a string/);
+  });
+
+  it('a session whose turn_automated is not a boolean is E_STATE_DAMAGED', () => {
+    record(S1, w);
+    const file = join(sb.state, 'sessions', `${S1}.json`);
+    const s = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    writeFileSync(file, `${JSON.stringify({ ...s, turn_automated: 'yes' })}\n`);
+    const r = sb.run(['checkpoint', 'show', '--session', S1]);
+    assert.equal(r.status, 2);
+    assert.equal(r.env.errors[0]!.code, 'E_STATE_DAMAGED');
+    assert.match(r.env.errors[0]!.message, /turn_automated is not a boolean/);
+  });
+
+  it('the checkpoint id is the same with and without the automated flag', () => {
+    record(S1, w);
+    const file = join(sb.state, 'journal', `${S1}.jsonl`);
+    const line = JSON.parse(readFileSync(file, 'utf8').trim()) as Record<string, unknown>;
+    const bare = cp(S1);
+    writeFileSync(file, `${JSON.stringify({ ...line, automated: true })}\n`);
+    assert.equal(cp(S1), bare);
   });
 
   it('an empty checkpoint and one with only a promotion have different ids', () => {

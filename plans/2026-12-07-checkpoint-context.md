@@ -36,3 +36,11 @@ The user confirmed this test. A citation of a principle is fair when all three h
 It fails in three ways: a name-drop (nothing changed), misapplied (the opposite of what it says, or more than it says), or wrong place (outside what it covers).
 
 The journal also records `effect`: the sentence of the reply that says what the principle changed. The checkpoint shows it on its own line, under `What changed:`. A citation with no stated effect shows `(none stated: this may be a name-drop)`. The question to the user carries the effect, so the user can check the first condition directly.
+
+## Update: whose words
+
+The user said: "'You said' seems almost like something YOU handed to a subagent. That was not something I ever sent to you, those are not my words."
+
+The cause: any text that started a turn was recorded as the user's request. A helper agent's report or a background-task notification could start a turn, so the checkpoint showed automated text as the user's words.
+
+The fix: the journal keeps the user's last real message as `request`. Automated prompts never replace it. A turn started by one is flagged `automated: true`. The checkpoint shows `Your message:` and, for such turns, a `This turn:` line saying it started from an automated report.

@@ -16,7 +16,9 @@ Show the principle checkpoint and record the user's review. The CLI is `${CLAUDE
    If this is the first checkpoint in the session, or the user seems unsure what a checkpoint is, first say in one or two plain sentences: "A checkpoint is a log of the times I used one of your principles to guide my work. Confirming a good use helps that principle earn trust. A wrong use is recorded so the principle can be fixed."
 
    Then use AskUserQuestion with one question. Build its text from `data.entries`, with one block for each use, up to four. For each use, write in plain words:
-   - **What you asked:** the entry's `request`.
+   - **Your last message:** the entry's `request`, which is the user's last real message. Quote it. Never present any other text as something the user said.
+     - If `request` is "(not recorded)", write: "The checkpoint has no message of yours for this use."
+     - If the entry has `automated: true`, add: "This turn started from an automated report (for example a helper agent finishing a task), not from a message of yours. The work was a follow-up to your last message above."
    - **What I wrote:** the entry's `passage`, the paragraph of my reply that cited the principle. Quote it, or sum it up in one sentence.
    - **The principle:** its `statement`, word for word.
    - **Why it exists:** its `rationale`.
@@ -26,7 +28,7 @@ Show the principle checkpoint and record the user's review. The CLI is `${CLAUDE
 
    If there are more than four uses, write the first four, then say how many more there are and name their principles in one line.
 
-   If `request` or `passage` is "(not recorded)", say so in one clause and give only the statement for that use.
+   If `passage` is "(not recorded)", say so in one clause and give only the statement for that use.
 
    Do not use ids or shorthand. If you say you cited a principle, say what it guided. If a use has no stated effect, or the `passage` shows I named the principle without changing what I did, say so in the question, and say why: for example, "The citation looks like a stretch: my reply only confirmed two details, and does not show the principle changing anything."
 

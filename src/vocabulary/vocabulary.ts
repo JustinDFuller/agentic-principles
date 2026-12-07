@@ -48,6 +48,21 @@ export const MARKERS = {
   checkpoint: 'Principle checkpoint',
 } as const;
 
+export const AUTOMATED_PROMPT_MARKERS = {
+  leading: [
+    'Another Claude session sent a message',
+    '[SYSTEM NOTIFICATION',
+    '[Subagent hand-back]',
+    '<task-notification>',
+    '<system-reminder>',
+  ],
+  anywhere: ['<task-notification>', '[SYSTEM NOTIFICATION - NOT USER INPUT]'],
+} as const;
+
+export function isAutomatedPrompt(text: string): boolean {
+  return AUTOMATED_PROMPT_MARKERS.leading.some((m) => text.trim().startsWith(m)) || AUTOMATED_PROMPT_MARKERS.anywhere.some((m) => text.includes(m));
+}
+
 const ID = '[PTRC]-[0-9A-HJKMNP-TV-Z]{7}';
 export const MARKER_PATTERNS = {
   citation: new RegExp(`\\[(P-[0-9A-HJKMNP-TV-Z]{7})\\]`, 'g'),
@@ -576,7 +591,7 @@ export function settingQuestions(current: Record<string, string | number>): Reco
 export const CHECKPOINT_OPTIONS = ['Looks right — save', "Something's wrong", 'Review later'] as const;
 
 export interface CheckpointView {
-  entries: Array<{ id: string; maturity: string; statement: string; where?: string; request?: string; passage?: string; effect?: string; rationale?: string }>;
+  entries: Array<{ id: string; maturity: string; statement: string; where?: string; request?: string; automated?: boolean; passage?: string; effect?: string; rationale?: string }>;
   sinceLastReview: boolean;
   autoLogged: number;
   promotions: Array<{ id: string; confirmed: number; to: string; requiresSave: boolean }>;
@@ -599,7 +614,8 @@ export function renderCheckpoint(v: CheckpointView & { checkpointId: string }): 
     for (const e of v.entries) {
       lines.push(`  Applied  ${flat(e.id)}  (${flat(e.maturity)})`);
       lines.push(quoted(e.statement, '    '));
-      lines.push(contextField('You said', e.request, true));
+      lines.push(contextField('Your message', e.request, true));
+      if (e.automated === true) lines.push(contextField('This turn', CHECKPOINT_MESSAGES.automatedTurn, false));
       lines.push(contextField('I wrote', e.passage, true));
       lines.push(contextField('What changed', e.passage === undefined ? undefined : (e.effect ?? CHECKPOINT_MESSAGES.noEffectStated), false));
       if (e.rationale !== undefined && flat(e.rationale) !== '') lines.push(contextField('Reason', e.rationale, false));
@@ -630,6 +646,7 @@ export const CHECKPOINT_MESSAGES = {
   pending: (held: number, drafts: number) => `Pending: ${held} held checkpoint entries; ${drafts} open drafts`,
   idLine: (id: string) => `Checkpoint ${id}`,
   noEffectStated: '(none stated: this may be a name-drop)',
+  automatedTurn: 'started by an automated report, not by you',
   ambiguous: (id: string, keys: string[]) => `${id} is in this checkpoint more than once; name the entry by its key: ${keys.join(', ')}`,
   ambiguousHint: 'Use the key of one entry from data.entries, written as session:principle, for example S-XXXXXXX:P-XXXXXXX',
   unknownEntry: (raw: string) => `${raw} is not in this checkpoint`,
