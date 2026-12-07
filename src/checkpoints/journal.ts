@@ -26,6 +26,7 @@ export interface JournalEntry {
   where?: string;
   request?: string;
   passage?: string;
+  effect?: string;
   rationale?: string;
   review: ReviewKind;
   status: EntryStatus;
@@ -34,6 +35,7 @@ export interface JournalEntry {
 export interface AppliedContext {
   request?: string;
   passages?: Record<string, string>;
+  effects?: Record<string, string>;
 }
 
 const RATIONALE_MAX = 300;
@@ -53,7 +55,7 @@ function isJournalEntry(v: unknown): v is JournalEntry {
     typeof e.mv === 'number' &&
     (REVIEW_KINDS as readonly unknown[]).includes(e.review) &&
     (ENTRY_STATUSES as readonly unknown[]).includes(e.status) &&
-    ['where', 'request', 'passage', 'rationale'].every((k) => e[k] === undefined || typeof e[k] === 'string')
+    ['where', 'request', 'passage', 'effect', 'rationale'].every((k) => e[k] === undefined || typeof e[k] === 'string')
   );
 }
 
@@ -192,6 +194,7 @@ export function recordApplied(
         const statement = injected?.statement ?? String(rec.entity.statement);
         const review = reviewFor(config, maturity);
         const passage = context?.passages?.[id];
+        const effect = context?.effects?.[id];
         const rationale = truncate(flat(String(rec.entity.rationale ?? '')), RATIONALE_MAX);
         const entry: JournalEntry = {
           type: 'applied',
@@ -206,6 +209,7 @@ export function recordApplied(
           ...(where !== undefined && where !== '' ? { where } : {}),
           ...(context?.request ? { request: context.request } : {}),
           ...(passage ? { passage } : {}),
+          ...(effect ? { effect } : {}),
           ...(rationale !== '' ? { rationale } : {}),
           review,
           status: review === 'auto' ? 'confirmed' : 'unreviewed',

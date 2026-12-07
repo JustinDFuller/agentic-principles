@@ -79,6 +79,38 @@ export function citationPassages(message: string): Record<string, string> {
   return out;
 }
 
+const EFFECT_SLOT = '\uE000';
+const EFFECT_MAX = 240;
+const EFFECT_MIN_WORDS = 4;
+const CITATION_MARKER = /\[(P-[0-9A-HJKMNP-TV-Z]{7})\]|Applying (P-[0-9A-HJKMNP-TV-Z]{7}):(?: "[^"]*")?/g;
+const SENTENCE_BREAK = /(?<=[.!?])\s+|(?<=[.!?]\uE000)\s*/;
+
+export function citationEffects(message: string): Record<string, string> {
+  const paragraphs = message.split(/\n\s*\n/);
+  const out: Record<string, string> = {};
+  for (const id of citedPrincipleIds(message)) {
+    const paragraph = paragraphs.find((p) => p.includes(MARKERS.citation(id)) || p.includes(`Applying ${id}:`));
+    if (paragraph === undefined) continue;
+    const effect = effectOf(paragraph, id);
+    if (effect !== undefined) out[id] = effect;
+  }
+  return out;
+}
+
+function effectOf(paragraph: string, id: string): string | undefined {
+  const slotted = paragraph.replace(CITATION_MARKER, (_m: string, cited: string | undefined, applied: string | undefined) =>
+    (cited ?? applied) === id ? EFFECT_SLOT : '',
+  );
+  const sentence = slotted.split(SENTENCE_BREAK).find((s) => s.includes(EFFECT_SLOT));
+  if (sentence === undefined) return undefined;
+  const text = flat(sentence.replaceAll(EFFECT_SLOT, ' '))
+    .replace(/^[\s—\-,:]+/, '')
+    .replace(/\s+([.,;:!?])/g, '$1')
+    .trim();
+  const cut = truncate(text, EFFECT_MAX);
+  return cut.split(/\s+/).filter((w) => w !== '').length >= EFFECT_MIN_WORDS ? cut : undefined;
+}
+
 const WIDTH = 72;
 const LABEL_WIDTH = 11;
 
@@ -544,7 +576,7 @@ export function settingQuestions(current: Record<string, string | number>): Reco
 export const CHECKPOINT_OPTIONS = ['Looks right — save', "Something's wrong", 'Review later'] as const;
 
 export interface CheckpointView {
-  entries: Array<{ id: string; maturity: string; statement: string; where?: string; request?: string; passage?: string; rationale?: string }>;
+  entries: Array<{ id: string; maturity: string; statement: string; where?: string; request?: string; passage?: string; effect?: string; rationale?: string }>;
   sinceLastReview: boolean;
   autoLogged: number;
   promotions: Array<{ id: string; confirmed: number; to: string; requiresSave: boolean }>;
@@ -552,8 +584,10 @@ export interface CheckpointView {
   heldFromEarlierSessions: number;
 }
 
+const CONTEXT_LABEL_WIDTH = 14;
+
 function contextField(label: string, value: string | undefined, quote: boolean): string {
-  const head = `    ${`${label}:`.padEnd(LABEL_WIDTH - 1)} `;
+  const head = `    ${`${label}:`.padEnd(CONTEXT_LABEL_WIDTH)} `;
   const text = value === undefined || flat(value) === '' ? '(not recorded)' : quote ? `"${flat(value)}"` : flat(value);
   return head + wrap(text, WIDTH - head.length, ' '.repeat(head.length)).join('\n');
 }
@@ -567,6 +601,7 @@ export function renderCheckpoint(v: CheckpointView & { checkpointId: string }): 
       lines.push(quoted(e.statement, '    '));
       lines.push(contextField('You said', e.request, true));
       lines.push(contextField('I wrote', e.passage, true));
+      lines.push(contextField('What changed', e.passage === undefined ? undefined : (e.effect ?? CHECKPOINT_MESSAGES.noEffectStated), false));
       if (e.rationale !== undefined && flat(e.rationale) !== '') lines.push(contextField('Reason', e.rationale, false));
       if (e.where !== undefined && flat(e.where) !== '') lines.push(`    ${wrap(`where: ${e.where}`, WIDTH - 10, ' '.repeat(10)).join('\n')}`);
     }
@@ -594,6 +629,7 @@ export const CHECKPOINT_MESSAGES = {
     `Run principles checkpoint show --session ${tag} again before saving the rest: the corrected use is no longer pending, so the checkpoint id has changed`,
   pending: (held: number, drafts: number) => `Pending: ${held} held checkpoint entries; ${drafts} open drafts`,
   idLine: (id: string) => `Checkpoint ${id}`,
+  noEffectStated: '(none stated: this may be a name-drop)',
   ambiguous: (id: string, keys: string[]) => `${id} is in this checkpoint more than once; name the entry by its key: ${keys.join(', ')}`,
   ambiguousHint: 'Use the key of one entry from data.entries, written as session:principle, for example S-XXXXXXX:P-XXXXXXX',
   unknownEntry: (raw: string) => `${raw} is not in this checkpoint`,

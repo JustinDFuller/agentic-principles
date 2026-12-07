@@ -71,16 +71,18 @@ describe('journal, checkpoint and maturity (CLI)', () => {
         'Principle checkpoint — this turn',
         `  Applied  ${w}  (workshop)`,
         `    "${WORKSHOP}"`,
-        '    You said:  (not recorded)',
-        '    I wrote:   (not recorded)',
-        '    Reason:    Because flags left in place become untested permanent',
-        '               branches.',
+        '    You said:      (not recorded)',
+        '    I wrote:       (not recorded)',
+        '    What changed:  (not recorded)',
+        '    Reason:        Because flags left in place become untested permanent',
+        '                   branches.',
         `  Applied  ${t}  (tested)`,
         `    "${TESTED}"`,
-        '    You said:  (not recorded)',
-        '    I wrote:   (not recorded)',
-        '    Reason:    Because flags left in place become untested permanent',
-        '               branches.',
+        '    You said:      (not recorded)',
+        '    I wrote:       (not recorded)',
+        '    What changed:  (not recorded)',
+        '    Reason:        Because flags left in place become untested permanent',
+        '                   branches.',
         idLine(r.env.data.checkpoint_id),
       ].join('\n'),
     );
@@ -100,10 +102,11 @@ describe('journal, checkpoint and maturity (CLI)', () => {
         'Principle checkpoint — this turn',
         `  Applied  ${t}  (tested)`,
         `    "${TESTED}"`,
-        '    You said:  (not recorded)',
-        '    I wrote:   (not recorded)',
-        '    Reason:    Because flags left in place become untested permanent',
-        '               branches.',
+        '    You said:      (not recorded)',
+        '    I wrote:       (not recorded)',
+        '    What changed:  (not recorded)',
+        '    Reason:        Because flags left in place become untested permanent',
+        '                   branches.',
         '    where: src/deep/path.ts',
         idLine(now.env.data.checkpoint_id),
       ].join('\n'),
@@ -474,8 +477,9 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     writeFileSync(file, `${JSON.stringify(old)}\n`);
     const r = sb.run(['checkpoint', 'show', '--session', S1]);
     assert.equal(r.status, 0, r.stdout);
-    assert.ok(r.env.data.text.includes('    You said:  (not recorded)'));
-    assert.ok(r.env.data.text.includes('    I wrote:   (not recorded)'));
+    assert.ok(r.env.data.text.includes('    You said:      (not recorded)'));
+    assert.ok(r.env.data.text.includes('    I wrote:       (not recorded)'));
+    assert.ok(r.env.data.text.includes('    What changed:  (not recorded)'));
     assert.ok(!r.env.data.text.includes('Reason:'));
   });
 
@@ -489,8 +493,18 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     delete without.rationale;
     writeFileSync(file, `${JSON.stringify(without)}\n`);
     const bare = cp(S1);
-    writeFileSync(file, `${JSON.stringify({ ...without, request: 'Please keep it small', passage: 'Applying it here.', rationale: 'Because it helps.' })}\n`);
+    writeFileSync(file, `${JSON.stringify({ ...without, request: 'Please keep it small', passage: 'Applying it here.', effect: 'so it stays small.', rationale: 'Because it helps.' })}\n`);
     assert.equal(cp(S1), bare);
+  });
+
+  it('the checkpoint shows the effect on its own line, and says none was stated when there is none', () => {
+    record(S1, w);
+    const file = join(sb.state, 'journal', `${S1}.jsonl`);
+    const line = JSON.parse(readFileSync(file, 'utf8').trim()) as Record<string, unknown>;
+    writeFileSync(file, `${JSON.stringify({ ...line, passage: 'Applying it here.' })}\n`);
+    assert.ok(showData(S1).text.includes('    What changed:  (none stated: this may be a name-drop)'));
+    writeFileSync(file, `${JSON.stringify({ ...line, passage: 'Applying it here.', effect: 'so it stays small.' })}\n`);
+    assert.ok(showData(S1).text.includes('    What changed:  so it stays small.'));
   });
 
   it('a session whose turn_request is not a string is E_STATE_DAMAGED', () => {

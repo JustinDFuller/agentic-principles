@@ -149,6 +149,7 @@ export function buildCheckpoint(ctx: Ctx, tag: string, opts: { markShown?: boole
       ...(e.where !== undefined ? { where: e.where } : {}),
       ...(e.request !== undefined ? { request: e.request } : {}),
       ...(e.passage !== undefined ? { passage: e.passage } : {}),
+      ...(e.effect !== undefined ? { effect: e.effect } : {}),
       ...(e.rationale !== undefined ? { rationale: e.rationale } : {}),
     })),
     sinceLastReview: snap.entries.some((e) => e.session !== tag || e.turn < session.turn),

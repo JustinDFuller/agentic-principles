@@ -24,3 +24,15 @@ The cause: the journal kept only the principle's id and wording, so nothing reco
 
 - Replay: a two-paragraph reply with one citation shows only that paragraph as `I wrote:`.
 - `npm test` passes.
+
+## Update: what changed, and what a fair citation is
+
+The user confirmed this test. A citation of a principle is fair when all three hold:
+
+1. The agent can name a specific choice the principle changed: something it did, wrote or avoided that would otherwise have gone differently.
+2. That choice is what the principle actually says to do.
+3. The situation is one the principle covers (its "applies to" line).
+
+It fails in three ways: a name-drop (nothing changed), misapplied (the opposite of what it says, or more than it says), or wrong place (outside what it covers).
+
+The journal also records `effect`: the sentence of the reply that says what the principle changed. The checkpoint shows it on its own line, under `What changed:`. A citation with no stated effect shows `(none stated: this may be a name-drop)`. The question to the user carries the effect, so the user can check the first condition directly.

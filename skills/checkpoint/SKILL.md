@@ -20,18 +20,23 @@ Show the principle checkpoint and record the user's review. The CLI is `${CLAUDE
    - **What I wrote:** the entry's `passage`, the paragraph of my reply that cited the principle. Quote it, or sum it up in one sentence.
    - **The principle:** its `statement`, word for word.
    - **Why it exists:** its `rationale`.
+   - **What it changed:** its `effect`, the sentence of my reply that says what the principle changed. Use it as written. Never make up an effect.
+     - If `effect` is "(none stated: this may be a name-drop)", write: "I didn't say what it changed, so this may be a name-drop."
+     - If `effect` is "(not recorded)", write: "The checkpoint cannot show what this changed." Then use the statement only for that use.
 
    If there are more than four uses, write the first four, then say how many more there are and name their principles in one line.
 
    If `request` or `passage` is "(not recorded)", say so in one clause and give only the statement for that use.
 
-   Do not use ids or shorthand. If you say you cited a principle, say what it guided. If a `passage` shows that I named the principle without saying how it changed what I did, say so in the question, and say why: for example, "The citation looks like a stretch: my reply only confirmed two details, and does not show the principle changing anything."
+   Do not use ids or shorthand. If you say you cited a principle, say what it guided. If a use has no stated effect, or the `passage` shows I named the principle without changing what I did, say so in the question, and say why: for example, "The citation looks like a stretch: my reply only confirmed two details, and does not show the principle changing anything."
 
-   The question itself is: "Did <the principle, in short words> fairly guide what I did here?" If the uses cite different principles, ask: "Did these principles fairly guide what I did here?" and name each one in its block.
+   The question itself is: "Did <the principle, in short words> fairly guide what I did here? It counts as fair when the choice I name really changed because of it, that is what the principle says to do, and the situation is one it covers." If the uses cite different principles, ask: "Did these principles fairly guide what I did here?" and name each one in its block.
+
+   Do not mark any option "Recommended" unless you can name its basis in the question. Never recommend an option for a use with no stated effect.
    - **header:** `Checkpoint`
    - **options:** exactly `data.options`, in order, each with this description:
-     - `Looks right — save`: "Yes. This use counts toward the principle earning trust."
-     - `Something's wrong`: "No: it didn't fit, or I misapplied it. I'll ask what went wrong."
+     - `Looks right — save`: "Yes, all three hold. This use counts toward the principle earning trust."
+     - `Something's wrong`: "No: nothing really changed, I misapplied it, or it doesn't cover this situation. I'll ask which."
      - `Review later`: "I can't tell right now. Ask me again next session."
 
    If `data.promotions` is not empty, ask a second question in the same call: "Promote these principles?", multi-select, with one option per promotion (label = its id; description = `<from> → <to>, <confirmed> confirmed uses`).
@@ -40,7 +45,7 @@ Show the principle checkpoint and record the user's review. The CLI is `${CLAUDE
 
 3. **Act on the answer:**
    - **`Looks right — save`:** run `principles checkpoint commit --session <S-tag> --checkpoint <data.checkpoint_id> --approved`, adding `--promote <ids>` for the promotions they picked. Paste `data.message`.
-   - **`Something's wrong`:** ask which use was wrong. List the entries from `data.entries` as options: the label is the entry's `key`, and the description gives its principle's statement and its `where`, if it has one.
+   - **`Something's wrong`:** ask which use was wrong. List the entries from `data.entries` as options. The label is the entry's principle id (the part of its `key` after the colon), or the full `key` when two uses cite the same principle, so the labels stay distinct. The description gives the principle's statement, the effect (its `effect`, or "no effect stated" when it is a name-drop or "not recorded"), and its `where`, if it has one. Use the `key` for the `correct` command.
      - Correct **one** entry at a time: run `principles checkpoint correct <key> --session <S-tag> --checkpoint <data.checkpoint_id> --approved` with the user's note on stdin, only after the user said which use was wrong, and paste `data.message`.
      - After each `correct`, run `principles checkpoint show --session <S-tag>` again. A corrected use is no longer pending, so the checkpoint id has changed: use the new `data.checkpoint_id` for the next action, including the next `correct`.
      - When no wrong use is left, if `data.due` is true, ask "Save the other uses as confirmed?" and commit with the latest `data.checkpoint_id`.
