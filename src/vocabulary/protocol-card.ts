@@ -16,7 +16,7 @@ export function renderProtocolCard(i: ProtocolCardInput): string {
     '',
     'Every turn:',
     `1. At a trigger (the user corrects you; states a preference such as "always", "never", "I prefer"; a fork where the choice reflects values or taste; your default may differ from theirs; two principles disagree; an edge case of a principle), run: ${i.cli} gate --trigger <correction|preference|fork|default_mismatch|conflict|boundary> --session ${i.session} with the situation and the user's exact words on stdin. Do what data.action and next[] say.${skill} When ask_now is true, ask now.`,
-    '2. When you apply a principle, cite it exactly as the CLI gives it: Applying P-…: "…" for workshop principles, [P-…] for the rest. Cite a principle only when it changed what you did, and say how in the same sentence. For example: Applying P-X: "<statement>" so I split the change into three commits. A citation with no stated effect is noise: the user will be asked about it.',
+    '2. When you apply a principle, cite it exactly as the CLI gives it, and put what you did differently after "changed:" in the same paragraph: Applying P-…: "<its statement>" — changed: <what you did differently because of it> for workshop principles, [P-…] — changed: <what you did differently> for the rest. Cite a principle only when it changed what you did. For example: Applying P-X: "<statement>" — changed: I split the change into three commits. Without "changed:" the user sees your citation flagged as a possible name-drop.',
     `3. The store changes only through ${i.cli} commit D-… --approved, after the user picked that exact card. Paste cards and messages from the CLI verbatim.`,
     '4. Mark an option "(Recommended)" only as the gate\'s next[] allows (by default: only when a stored principle or the user\'s quoted words support it, and name that basis).',
     '5. A requirement (specific to one project or feature) belongs in the plan or spec, not the store. Ask before writing there.',
@@ -63,7 +63,7 @@ export function renderPendingNotice(held: number, drafts: number): string {
 }
 
 export function renderPromptHeader(): string {
-  return 'Principles that may apply to this prompt. If you apply one, cite it in your reply: Applying P-…: "<its statement>" for a workshop principle, [P-…] for a tested or stable one.';
+  return 'Principles that may apply to this prompt. If you apply one, cite it in your reply and say what you did differently: Applying P-…: "<its statement>" — changed: <what you did differently because of it> for a workshop principle, [P-…] — changed: <what you did differently> for a tested or stable one. Without "changed:" the user sees your citation flagged as a possible name-drop.';
 }
 
 export function renderStopDraftReason(tokens: string[], cli: string): string {

@@ -94,11 +94,11 @@ export function citationPassages(message: string): Record<string, string> {
   return out;
 }
 
-const EFFECT_SLOT = '\uE000';
 const EFFECT_MAX = 240;
-const EFFECT_MIN_WORDS = 4;
+const EFFECT_MIN_WORDS = 3;
 const CITATION_MARKER = /\[(P-[0-9A-HJKMNP-TV-Z]{7})\]|Applying (P-[0-9A-HJKMNP-TV-Z]{7}):(?: "[^"]*")?/g;
-const SENTENCE_BREAK = /(?<=[.!?])\s+|(?<=[.!?]\uE000)\s*/;
+const CHANGED = /\bchanged:/i;
+const SENTENCE_END = /[.!?](?=\s|$)/;
 
 export function citationEffects(message: string): Record<string, string> {
   const paragraphs = message.split(/\n\s*\n/);
@@ -113,17 +113,39 @@ export function citationEffects(message: string): Record<string, string> {
 }
 
 function effectOf(paragraph: string, id: string): string | undefined {
-  const slotted = paragraph.replace(CITATION_MARKER, (_m: string, cited: string | undefined, applied: string | undefined) =>
-    (cited ?? applied) === id ? EFFECT_SLOT : '',
-  );
-  const sentence = slotted.split(SENTENCE_BREAK).find((s) => s.includes(EFFECT_SLOT));
-  if (sentence === undefined) return undefined;
-  const text = flat(sentence.replaceAll(EFFECT_SLOT, ' '))
-    .replace(/^[\s—\-,:]+/, '')
-    .replace(/\s+([.,;:!?])/g, '$1')
-    .trim();
-  const cut = truncate(text, EFFECT_MAX);
+  const markers = [...paragraph.matchAll(CITATION_MARKER)].map((m) => ({
+    id: (m[1] ?? m[2])!,
+    start: m.index!,
+    end: m.index! + m[0].length,
+  }));
+  const own = markers.find((m) => m.id === id);
+  if (own === undefined) return undefined;
+  const next = markers.find((m) => m.start > own.start && m.id !== id);
+  const span = paragraph.slice(own.end, next?.start ?? paragraph.length);
+  const changed = CHANGED.exec(span);
+  if (changed === null) return undefined;
+  const rest = span.slice(changed.index + changed[0].length);
+  const cuts = [rest.length];
+  const sentence = SENTENCE_END.exec(rest);
+  if (sentence !== null) cuts.push(sentence.index + 1);
+  const close = closingParen(span.slice(0, changed.index), rest);
+  if (close !== undefined) cuts.push(close);
+  const cut = truncate(flat(rest.slice(0, Math.min(...cuts))), EFFECT_MAX);
   return cut.split(/\s+/).filter((w) => w !== '').length >= EFFECT_MIN_WORDS ? cut : undefined;
+}
+
+function closingParen(before: string, after: string): number | undefined {
+  let depth = 0;
+  for (const ch of before) {
+    if (ch === '(') depth++;
+    else if (ch === ')' && depth > 0) depth--;
+  }
+  if (depth === 0) return undefined;
+  for (let i = 0; i < after.length; i++) {
+    if (after[i] === '(') depth++;
+    else if (after[i] === ')' && --depth === 0) return i;
+  }
+  return undefined;
 }
 
 const WIDTH = 72;

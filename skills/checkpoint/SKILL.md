@@ -22,7 +22,7 @@ Show the principle checkpoint and record the user's review. The CLI is `${CLAUDE
    - **What I wrote:** the entry's `passage`, the paragraph of my reply that cited the principle. Quote it, or sum it up in one sentence.
    - **The principle:** its `statement`, word for word.
    - **Why it exists:** its `rationale`.
-   - **What it changed:** its `effect`, the sentence of my reply that says what the principle changed. Use it as written. Never make up an effect.
+   - **What it changed:** its `effect`, the text I wrote after `changed:` in that paragraph. Use it as written. Never make up an effect.
      - If `effect` is "(none stated: this may be a name-drop)", write: "I didn't say what it changed, so this may be a name-drop."
      - If `effect` is "(not recorded)", write: "The checkpoint cannot show what this changed." Then use the statement only for that use.
 

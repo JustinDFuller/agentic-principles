@@ -110,6 +110,7 @@ describe('claude-code hooks', () => {
       const first = hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' });
       assert.ok(ctxOf(first).includes(id));
       assert.match(ctxOf(first), /^Principles that may apply to this prompt/);
+      assert.ok(ctxOf(first).includes('Without "changed:" the user sees your citation flagged as a possible name-drop.'));
       assert.equal(hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' }).stdout, '');
     });
 
@@ -444,20 +445,20 @@ describe('claude-code hooks', () => {
       const id = setup();
       start();
       hook('prompt', { session_id: SID, prompt: 'Please keep the change small' });
-      stop(`I read the module first.\n\nApplying ${id}: "${STATEMENT}" so the change adds no new flag.`);
+      stop(`I read the module first.\n\nApplying ${id}: "${STATEMENT}" — changed: the change adds no new flag.`);
       const shown = sb.run(['checkpoint', 'show', '--session', TAG]).env.data;
       const text = shown.text.replace(/\n {2,}/g, ' ');
       assert.ok(text.includes('Your message:  "Please keep the change small"'));
-      assert.ok(text.includes(`I wrote:       "Applying ${id}: "${STATEMENT}" so the change adds no new flag."`));
-      assert.ok(text.includes('What changed:  so the change adds no new flag.'));
+      assert.ok(text.includes(`I wrote:       "Applying ${id}: "${STATEMENT}" — changed: the change adds no new flag."`));
+      assert.ok(text.includes('What changed:  the change adds no new flag.'));
       assert.ok(!text.includes('I read the module first.'));
       assert.ok(text.includes('Reason:        Because flags left in place become untested permanent branches.'));
       assert.deepEqual(
         [shown.entries[0].request, shown.entries[0].passage, shown.entries[0].effect, shown.entries[0].rationale],
         [
           'Please keep the change small',
-          `Applying ${id}: "${STATEMENT}" so the change adds no new flag.`,
-          'so the change adds no new flag.',
+          `Applying ${id}: "${STATEMENT}" — changed: the change adds no new flag.`,
+          'the change adds no new flag.',
           'Because flags left in place become untested permanent branches.',
         ],
       );
@@ -469,7 +470,7 @@ describe('claude-code hooks', () => {
       hook('prompt', { session_id: SID, prompt: 'Please keep the change small' });
       hook('prompt', { session_id: SID, prompt: 'Another Claude session sent a message: [Subagent hand-back] The helper found two call sites.' });
       assert.equal(sessionFile().turn_request, 'Please keep the change small');
-      stop(`Applying ${id}: "${STATEMENT}" so the change adds no new flag.`);
+      stop(`Applying ${id}: "${STATEMENT}" — changed: the change adds no new flag.`);
       const shown = sb.run(['checkpoint', 'show', '--session', TAG]).env.data;
       assert.ok(shown.text.includes('Your message:  "Please keep the change small"'));
       assert.ok(shown.text.includes('This turn:     started by an automated report, not by you'));
@@ -480,7 +481,7 @@ describe('claude-code hooks', () => {
       const id = setup();
       start();
       hook('prompt', { session_id: SID, prompt: 'Please keep the change small' });
-      stop(`Applying ${id}: "${STATEMENT}" so the change adds no new flag.`);
+      stop(`Applying ${id}: "${STATEMENT}" — changed: the change adds no new flag.`);
       assert.ok(!showText().includes('This turn:'));
       assert.equal(sb.run(['checkpoint', 'show', '--session', TAG]).env.data.entries[0].automated, undefined);
     });
@@ -489,7 +490,7 @@ describe('claude-code hooks', () => {
       const id = setup();
       start();
       hook('prompt', { session_id: SID, prompt: '<task-notification>Build passed</task-notification>' });
-      stop(`Applying ${id}: "${STATEMENT}" so the change adds no new flag.`);
+      stop(`Applying ${id}: "${STATEMENT}" — changed: the change adds no new flag.`);
       assert.ok(showText().includes('Your message:  (not recorded)'));
       assert.ok(showText().includes('This turn:     started by an automated report, not by you'));
     });
@@ -546,51 +547,102 @@ describe('claude-code hooks', () => {
       return sb.run(['checkpoint', 'show', '--session', TAG]).env.data.entries;
     };
 
-    it('the effect is the sentence that says what the citation changed, shown on its own line', () => {
+    const ACCEPTED: Array<[string, (id: string) => string, string]> = [
+      [
+        'after its quoted statement, with a dash',
+        (id) => `Applying ${id}: "${STATEMENT}" — changed: I split the diff into three commits instead of one.`,
+        'I split the diff into three commits instead of one.',
+      ],
+      ['in parentheses after its quoted statement', (id) => `Applying ${id}: "${STATEMENT}" (changed: I left the flag out.)`, 'I left the flag out.'],
+      ['in brackets, before the dash', (id) => `I kept the diff small [${id}] — changed: I split it into three commits.`, 'I split it into three commits.'],
+      ['in brackets, with no dash', (id) => `[${id}] changed: I deleted the old path instead of hiding it.`, 'I deleted the old path instead of hiding it.'],
+    ];
+    for (const [form, message, effect] of ACCEPTED) {
+      it(`the effect after changed: is shown when the citation is ${form}`, () => {
+        const id = setup();
+        const entries = citedEntries(message(id));
+        assert.equal(entries[0]!.effect, effect);
+        assert.ok(showText().includes(`What changed:  ${effect}`));
+      });
+    }
+
+    it('a citation followed by a sentence that says nothing changed has no effect, and the checkpoint says it may be a name-drop', () => {
       const id = setup();
-      const entries = citedEntries(`Applying ${id}: "${STATEMENT}" so I did not add a flag.`);
-      assert.equal(entries[0]!.effect, 'so I did not add a flag.');
-      assert.ok(showText().includes('What changed:  so I did not add a flag.'));
+      const entries = citedEntries(`Applying ${id}: "${STATEMENT}" My checkpoint question didn't do that.`);
+      assert.equal(entries[0]!.effect, undefined);
+      assert.ok(showText().includes('What changed:  (none stated: this may be a name-drop)'));
     });
 
-    it('a citation with no stated effect has no effect, and the checkpoint says it may be a name-drop', () => {
+    it('a citation followed by a sentence about another agent has no effect', () => {
+      const id = setup();
+      const entries = citedEntries(`Applying ${id}: "${STATEMENT}" The docs worker asked me to confirm two readings.`);
+      assert.equal(entries[0]!.effect, undefined);
+      assert.ok(showText().includes('What changed:  (none stated: this may be a name-drop)'));
+    });
+
+    it('a citation with no text after it has no effect', () => {
       const id = setup();
       const entries = citedEntries(`Applying ${id}: "${STATEMENT}"`);
       assert.equal(entries[0]!.effect, undefined);
       assert.ok(showText().includes('What changed:  (none stated: this may be a name-drop)'));
     });
 
-    it('a bracket citation gives its sentence without the marker', () => {
+    it('changed: before the citation does not count', () => {
       const id = setup();
-      const entries = citedEntries(`I kept the change small [${id}].`);
-      assert.equal(entries[0]!.effect, 'I kept the change small.');
+      const entries = citedEntries(`I changed: the flag names first. Applying ${id}: "${STATEMENT}" and nothing else.`);
+      assert.equal(entries[0]!.effect, undefined);
     });
 
-    it('only the sentence that holds the citation is the effect', () => {
+    it('changed: in a different paragraph does not count', () => {
       const id = setup();
-      const entries = citedEntries(`I read the module first. Applying ${id}: "${STATEMENT}" so I did not add a flag.`);
-      assert.equal(entries[0]!.effect, 'so I did not add a flag.');
+      const entries = citedEntries(`Applying ${id}: "${STATEMENT}" and I kept the diff small.\n\nI changed: the flag in another step.`);
+      assert.equal(entries[0]!.effect, undefined);
     });
 
-    it('two principles in one paragraph each get their own sentence', () => {
+    it('two principles in one paragraph each get the changed: after their own citation', () => {
       const id = setup();
       const other = sb.commitPrinciple('Prefer clear names.');
       const entries = citedEntries(
-        `Applying ${id}: "${STATEMENT}" so I split the diff into three commits. Applying ${other}: "Prefer clear names." so the helper names are shorter.`,
+        `Applying ${id}: "${STATEMENT}" — changed: I split the diff into three commits. Applying ${other}: "Prefer clear names." — changed: the helper names are shorter.`,
       );
       const effects = Object.fromEntries(entries.map((e) => [e.id, e.effect]));
-      assert.deepEqual(effects, { [id]: 'so I split the diff into three commits.', [other]: 'so the helper names are shorter.' });
+      assert.deepEqual(effects, { [id]: 'I split the diff into three commits.', [other]: 'the helper names are shorter.' });
     });
 
-    it('a principle cited twice in one sentence has one effect', () => {
+    it('a principle with no changed: does not take the changed: of the principle cited after it', () => {
       const id = setup();
-      const entries = citedEntries(`I kept the change small [${id}] and kept the diff small [${id}].`);
-      assert.equal(entries[0]!.effect, 'I kept the change small and kept the diff small.');
+      const other = sb.commitPrinciple('Prefer clear names.');
+      const entries = citedEntries(
+        `Applying ${id}: "${STATEMENT}" and the diff stayed small. Applying ${other}: "Prefer clear names." — changed: the helper names are shorter.`,
+      );
+      const effects = Object.fromEntries(entries.map((e) => [e.id, e.effect]));
+      assert.equal(effects[id], undefined);
+      assert.equal(effects[other], 'the helper names are shorter.');
+    });
+
+    it('an effect of fewer than three words is not an effect', () => {
+      const id = setup();
+      const entries = citedEntries(`[${id}] changed: fixed it.`);
+      assert.equal(entries[0]!.effect, undefined);
+    });
+
+    it('an effect of three words is an effect', () => {
+      const id = setup();
+      const entries = citedEntries(`[${id}] changed: I cut it.`);
+      assert.equal(entries[0]!.effect, 'I cut it.');
+    });
+
+    it('an effect longer than 240 characters is cut to 240 with an ellipsis', () => {
+      const id = setup();
+      const long = 'a '.repeat(150).trim();
+      const entries = citedEntries(`[${id}] changed: ${long}.`);
+      assert.equal(entries[0]!.effect!.length, 240);
+      assert.ok(entries[0]!.effect!.endsWith('…'));
     });
 
     it('a journal entry with no passage and no effect, from before the context existed, says it was not recorded', () => {
       const id = setup();
-      stop(`Applying ${id}: "${STATEMENT}" so I did not add a flag.`);
+      stop(`Applying ${id}: "${STATEMENT}" — changed: I did not add a flag.`);
       const file = join(sb.state, 'journal', `${TAG}.jsonl`);
       const old = JSON.parse(readFileSync(file, 'utf8').trim()) as Record<string, unknown>;
       delete old.passage;
@@ -604,7 +656,7 @@ describe('claude-code hooks', () => {
       const id = setup();
       start();
       hook('prompt', { session_id: SID, prompt: 'Please keep the change small' });
-      stop(`Applying ${id}: "${STATEMENT}" so the change adds no new flag.`);
+      stop(`Applying ${id}: "${STATEMENT}" — changed: the change adds no new flag.`);
       const labelled = showText()
         .split('\n')
         .filter((l) => /^ {4}(Your message|I wrote|What changed|Reason):/.test(l));
@@ -615,7 +667,7 @@ describe('claude-code hooks', () => {
 
     it('the checkpoint id is the same with and without the effect', () => {
       const id = setup();
-      stop(`Applying ${id}: "${STATEMENT}" so I did not add a flag.`);
+      stop(`Applying ${id}: "${STATEMENT}" — changed: I did not add a flag.`);
       const withEffect = showId();
       const file = join(sb.state, 'journal', `${TAG}.jsonl`);
       const line = JSON.parse(readFileSync(file, 'utf8').trim()) as Record<string, unknown>;
@@ -721,6 +773,6 @@ describe('claude-code hooks', () => {
 
   it('the card tells the agent to cite a principle only when it changed what it did', () => {
     const r = sb.run(['protocol']);
-    assert.ok(r.env.data.text.includes('Cite a principle only when it changed what you did, and say how in the same sentence. For example: Applying P-X: "<statement>" so I split the change into three commits. A citation with no stated effect is noise: the user will be asked about it.'));
+    assert.ok(r.env.data.text.includes('Cite a principle only when it changed what you did. For example: Applying P-X: "<statement>" — changed: I split the change into three commits. Without "changed:" the user sees your citation flagged as a possible name-drop.'));
   });
 });

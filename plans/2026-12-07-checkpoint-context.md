@@ -44,3 +44,7 @@ The user said: "'You said' seems almost like something YOU handed to a subagent.
 The cause: any text that started a turn was recorded as the user's request. A helper agent's report or a background-task notification could start a turn, so the checkpoint showed automated text as the user's words.
 
 The fix: the journal keeps the user's last real message as `request`. Automated prompts never replace it. A turn started by one is flagged `automated: true`. The checkpoint shows `Your message:` and, for such turns, a `This turn:` line saying it started from an automated report.
+
+## Update: an explicit marker
+
+The guess picked sentences that were not effects. It often chose a nearby sentence that said nothing about what the principle changed. So the plugin no longer guesses. The agent now writes `changed:` after the citation, and the plugin records the text after it. If `changed:` is missing, the checkpoint says so and flags a possible name-drop. It never fills in a guess.

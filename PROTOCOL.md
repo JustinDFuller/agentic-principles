@@ -116,7 +116,7 @@ When a hook adds `Possible correction or preference: …` to the context, treat 
 
 ## 7. While you work and at the end of a turn
 
-- **Cite.** Whenever you apply a principle, cite it with the exact `cite` string: `Applying P-…: "…"` for a workshop principle, `[P-…]` otherwise. Cite a principle only when it changed what you did, and say how in the same sentence, for example: `Applying P-X: "<statement>" so I split the change into three commits.` The harness records citations in the session journal. A citation with no stated effect will be shown to the user as a possible name-drop.
+- **Cite.** Whenever you apply a principle, cite it with the exact `cite` string: `Applying P-…: "…"` for a workshop principle, `[P-…]` otherwise. Cite a principle only when it changed what you did. Then say what it changed, in the same paragraph, by writing `changed:` after the citation, for example: `Applying P-X: "<statement>" — changed: I split the diff into three commits instead of one.` The user sees the text after `changed:` as the choice the principle changed. A citation without `changed:` is shown to the user as a possible name-drop. The harness records citations in the session journal.
 - **Checkpoint.** Before ending a turn in which you cited a workshop or tested principle, run `principles checkpoint show --session <S-tag>`. If `data.due` is true, paste `data.text` and ask with `data.options`. The person answering may not have seen your work, so the question must carry it: for each use, say what the user last wrote (the entry's `request`, the user's last real message), what you wrote that cited the principle (`passage`), which principle it is and what it says (`statement`), and why it exists (`rationale`). If one of those is "(not recorded)", say so and leave it out. A turn started by an automated report (the entry's `automated` is true) is described as such, never as the user's words. The first time in a session, or when the user seems unsure, say in one or two plain sentences what a checkpoint is for.
   - "Looks right — save": `principles checkpoint commit --session <S-tag> --checkpoint <data.checkpoint_id> --approved`. Add `--promote <ids>` only for promotions the user accepted.
   - "Something's wrong": ask which use was wrong, then correct one entry at a time with its key: `principles checkpoint correct <key> --session <S-tag> --checkpoint <data.checkpoint_id> --approved`. After each one, run `principles checkpoint show --session <S-tag>` again and use its new `data.checkpoint_id`. Then ask whether the wording needs a change, with three choices:
@@ -151,7 +151,7 @@ When a hook adds `Possible correction or preference: …` to the context, treat 
 
 A citation is fair when all three of these hold:
 
-1. You can name a specific choice the principle changed: something you did, wrote or avoided that would otherwise have gone differently.
+1. You can name a specific choice the principle changed: something you did, wrote or avoided that would otherwise have gone differently. State it after `changed:`.
 2. That choice is what the principle actually says to do.
 3. The situation is one the principle covers (its "applies to" line).
 
