@@ -69,6 +69,16 @@ export function citedPrincipleIds(message: string): string[] {
   return seen;
 }
 
+export function citationPassages(message: string): Record<string, string> {
+  const paragraphs = message.split(/\n\s*\n/);
+  const out: Record<string, string> = {};
+  for (const id of citedPrincipleIds(message)) {
+    const paragraph = paragraphs.find((p) => p.includes(MARKERS.citation(id)) || p.includes(`Applying ${id}:`));
+    if (paragraph !== undefined) out[id] = truncate(flat(paragraph), 400);
+  }
+  return out;
+}
+
 const WIDTH = 72;
 const LABEL_WIDTH = 11;
 
@@ -77,7 +87,11 @@ export function flat(text: string): string {
 }
 
 export function wrap(text: string, width: number, indent: string): string[] {
-  const words = text.replace(/\s+/g, ' ').trim().split(' ');
+  const words = text
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(' ')
+    .flatMap((w) => Array.from({ length: Math.ceil(w.length / width) }, (_, i) => w.slice(i * width, (i + 1) * width)));
   const lines: string[] = [];
   let line = '';
   for (const w of words) {
@@ -212,7 +226,7 @@ function sourceLine(prov: YamlMap, createdAt: string): string {
   return `${describe[origin] ?? origin}${when}`;
 }
 
-function truncate(s: string, n: number): string {
+export function truncate(s: string, n: number): string {
   return s.length <= n ? s : `${s.slice(0, n - 1)}…`;
 }
 
@@ -530,12 +544,18 @@ export function settingQuestions(current: Record<string, string | number>): Reco
 export const CHECKPOINT_OPTIONS = ['Looks right — save', "Something's wrong", 'Review later'] as const;
 
 export interface CheckpointView {
-  entries: Array<{ id: string; maturity: string; statement: string; where?: string }>;
+  entries: Array<{ id: string; maturity: string; statement: string; where?: string; request?: string; passage?: string; rationale?: string }>;
   sinceLastReview: boolean;
   autoLogged: number;
   promotions: Array<{ id: string; confirmed: number; to: string; requiresSave: boolean }>;
   firmingOffers: string[];
   heldFromEarlierSessions: number;
+}
+
+function contextField(label: string, value: string | undefined, quote: boolean): string {
+  const head = `    ${`${label}:`.padEnd(LABEL_WIDTH - 1)} `;
+  const text = value === undefined || flat(value) === '' ? '(not recorded)' : quote ? `"${flat(value)}"` : flat(value);
+  return head + wrap(text, WIDTH - head.length, ' '.repeat(head.length)).join('\n');
 }
 
 export function renderCheckpoint(v: CheckpointView & { checkpointId: string }): string {
@@ -545,7 +565,10 @@ export function renderCheckpoint(v: CheckpointView & { checkpointId: string }): 
     for (const e of v.entries) {
       lines.push(`  Applied  ${flat(e.id)}  (${flat(e.maturity)})`);
       lines.push(quoted(e.statement, '    '));
-      if (e.where !== undefined && flat(e.where) !== '') lines.push(`    ${wrap(`where: ${e.where}`, WIDTH - 4, ' '.repeat(10)).join('\n')}`);
+      lines.push(contextField('You said', e.request, true));
+      lines.push(contextField('I wrote', e.passage, true));
+      if (e.rationale !== undefined && flat(e.rationale) !== '') lines.push(contextField('Reason', e.rationale, false));
+      if (e.where !== undefined && flat(e.where) !== '') lines.push(`    ${wrap(`where: ${e.where}`, WIDTH - 10, ' '.repeat(10)).join('\n')}`);
     }
   } else if (v.promotions.length > 0) lines.push(`${MARKERS.checkpoint} — promotions ready`);
   else lines.push(`${MARKERS.checkpoint} — nothing to review`);

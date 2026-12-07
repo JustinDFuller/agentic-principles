@@ -11,10 +11,28 @@ Show the principle checkpoint and record the user's review. The CLI is `${CLAUDE
    - If `data.due` is false and `data.promotions` is empty, say `Principle checkpoint — nothing to review` and stop.
    - Otherwise paste `data.text` verbatim in a code block.
 
-2. **Ask.** Use AskUserQuestion with one question:
-   - **question:** `Principle checkpoint: are these uses right?`
+2. **Ask.** The person answering may not have seen your work, so the question has to carry all of it.
+
+   If this is the first checkpoint in the session, or the user seems unsure what a checkpoint is, first say in one or two plain sentences: "A checkpoint is a log of the times I used one of your principles to guide my work. Confirming a good use helps that principle earn trust. A wrong use is recorded so the principle can be fixed."
+
+   Then use AskUserQuestion with one question. Build its text from `data.entries`, with one block for each use, up to four. For each use, write in plain words:
+   - **What you asked:** the entry's `request`.
+   - **What I wrote:** the entry's `passage`, the paragraph of my reply that cited the principle. Quote it, or sum it up in one sentence.
+   - **The principle:** its `statement`, word for word.
+   - **Why it exists:** its `rationale`.
+
+   If there are more than four uses, write the first four, then say how many more there are and name their principles in one line.
+
+   If `request` or `passage` is "(not recorded)", say so in one clause and give only the statement for that use.
+
+   Do not use ids or shorthand. If you say you cited a principle, say what it guided. If a `passage` shows that I named the principle without saying how it changed what I did, say so in the question, and say why: for example, "The citation looks like a stretch: my reply only confirmed two details, and does not show the principle changing anything."
+
+   The question itself is: "Did <the principle, in short words> fairly guide what I did here?" If the uses cite different principles, ask: "Did these principles fairly guide what I did here?" and name each one in its block.
    - **header:** `Checkpoint`
-   - **options:** exactly `data.options`, in order.
+   - **options:** exactly `data.options`, in order, each with this description:
+     - `Looks right — save`: "Yes. This use counts toward the principle earning trust."
+     - `Something's wrong`: "No: it didn't fit, or I misapplied it. I'll ask what went wrong."
+     - `Review later`: "I can't tell right now. Ask me again next session."
 
    If `data.promotions` is not empty, ask a second question in the same call: "Promote these principles?", multi-select, with one option per promotion (label = its id; description = `<from> → <to>, <confirmed> confirmed uses`).
 

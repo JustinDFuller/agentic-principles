@@ -15,7 +15,7 @@ agentic-principles finds out a user's principles, stores them, and gives them to
 | Retrieval | `src/retrieval/` | Scoring principles against text, choosing what to inject for a prompt, and resolving pairs of injected principles. |
 | Checkpoints | `src/checkpoints/` | The session journal of principles applied, the checkpoint the user reviews, and maturity computed from confirmed uses. |
 | Problems | `src/problems/` | Recorded problems: examples of a principle applied wrongly, kept until the user decides. |
-| Sessions | `src/sessions/` | Per-session state: turn, injected principles, attended or not, open conflicts. |
+| Sessions | `src/sessions/` | Per-session state: turn, the user's request for the turn (`turn_request`), injected principles, attended or not, open conflicts. |
 | Settings | `src/settings/` | Profiles (`hands-on`) and validated overrides. |
 | Vocabulary | `src/vocabulary/` | Every sentence a user or agent reads: cards, legend, the how-it-works guide, onboarding settings questions, checkpoint, markers, the protocol card, hook reasons. |
 | CLI | `src/cli/` | `principles …`: one JSON envelope per command, stable exit codes. The only writer of the store. |
@@ -135,6 +135,7 @@ The lock files are ignored by git. `init` writes `<store>/.gitignore` with `.pri
 - `correct` only applies to an entry in the checkpoint, and writes to the session that recorded the use.
 - `correct` writes its ledger event first. It resets maturity only for the exact record the use was journaled with: it must be active, at the same meaning version, and not a merge successor. It updates the journal last.
 - A use is journaled with the meaning that was injected into the session, when it was injected. Otherwise it is journaled with the current record. The snapshot also holds its maturity and strength, and those decide whether the use is reviewed.
+- Each journal entry also records three pieces of context, all as one line of text cut to a fixed length: the user's request for that turn (`turn_request` in the session), the paragraph of the reply that cited the principle (`passage`), and the principle's rationale (`rationale`). The checkpoint shows them with the use. They are not part of the checkpoint id. Entries journaled before this was added have none of them, and the checkpoint shows `(not recorded)`.
 - A `relation` is stale when an endpoint changed meaning after it was recorded, or when an endpoint was merged. If a stale `precedes` or `tension` relation touches either principle and its `when` isn't false here, `resolve` returns `needs_judgment` (`stale_rule`) before anything else. Stale relations are never used for chains, refinement or meta-principle order. doctor warns `STALE_RELATION`.
 
 ### Problems

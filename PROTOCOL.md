@@ -116,8 +116,8 @@ When a hook adds `Possible correction or preference: …` to the context, treat 
 
 ## 7. While you work and at the end of a turn
 
-- **Cite.** Whenever you apply a principle, cite it with the exact `cite` string: `Applying P-…: "…"` for a workshop principle, `[P-…]` otherwise. The harness records citations in the session journal.
-- **Checkpoint.** Before ending a turn in which you cited a workshop or tested principle, run `principles checkpoint show --session <S-tag>`. If `data.due` is true, paste `data.text` and ask with `data.options`:
+- **Cite.** Whenever you apply a principle, cite it with the exact `cite` string: `Applying P-…: "…"` for a workshop principle, `[P-…]` otherwise. Cite a principle only when it changed what you did, and say how in the same sentence. The harness records citations in the session journal.
+- **Checkpoint.** Before ending a turn in which you cited a workshop or tested principle, run `principles checkpoint show --session <S-tag>`. If `data.due` is true, paste `data.text` and ask with `data.options`. The person answering may not have seen your work, so the question must carry it: for each use, say what the user asked (the entry's `request`), what you wrote that cited the principle (`passage`), which principle it is and what it says (`statement`), and why it exists (`rationale`). If one of those is "(not recorded)", say so and leave it out. The first time in a session, or when the user seems unsure, say in one or two plain sentences what a checkpoint is for.
   - "Looks right — save": `principles checkpoint commit --session <S-tag> --checkpoint <data.checkpoint_id> --approved`. Add `--promote <ids>` only for promotions the user accepted.
   - "Something's wrong": ask which use was wrong, then correct one entry at a time with its key: `principles checkpoint correct <key> --session <S-tag> --checkpoint <data.checkpoint_id> --approved`. After each one, run `principles checkpoint show --session <S-tag>` again and use its new `data.checkpoint_id`. Then ask whether the wording needs a change, with three choices:
     First draft the example, so the user can see its card:

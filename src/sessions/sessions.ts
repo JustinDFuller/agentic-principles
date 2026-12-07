@@ -6,7 +6,7 @@ import { now } from '../foundation/clock.ts';
 import type { Paths } from '../store/config.ts';
 import { withStateLock } from '../store/lock.ts';
 import { PrinciplesError, parseStateJson, stateDamaged } from '../foundation/errors.ts';
-import { SESSION_MESSAGES } from '../vocabulary/vocabulary.ts';
+import { SESSION_MESSAGES, flat, truncate } from '../vocabulary/vocabulary.ts';
 
 export type SessionSource = 'startup' | 'resume' | 'clear' | 'compact';
 
@@ -29,6 +29,7 @@ export interface Session {
   started_at: string;
   turn_started_at: string;
   turn: number;
+  turn_request?: string;
   injected: string[];
   injected_meaning?: Record<string, MeaningSnapshot>;
   last_checkpoint_shown_at?: string;
@@ -73,6 +74,7 @@ export function loadSession(paths: Paths, tag: string): Session | null {
   if (s.injected_meaning !== undefined && !isMeaningMap(s.injected_meaning)) {
     throw stateDamaged(p, 'injected_meaning is not a map of { mv, statement }');
   }
+  if (s.turn_request !== undefined && typeof s.turn_request !== 'string') throw stateDamaged(p, 'turn_request is not a string');
   return s;
 }
 
@@ -114,10 +116,13 @@ export function ensureSession(paths: Paths, tag: string): Session {
   return withStateLock(paths, () => loadSession(paths, tag) ?? save(paths, fresh(tag)));
 }
 
-export function beginTurn(paths: Paths, tag: string): Session {
+const REQUEST_MAX = 240;
+
+export function beginTurn(paths: Paths, tag: string, request?: string): Session {
   return withStateLock(paths, () => {
     const s = ensureSession(paths, tag);
-    return save(paths, { ...s, turn: s.turn + 1, turn_started_at: now() });
+    const turn_request = request === undefined ? s.turn_request : truncate(flat(request), REQUEST_MAX);
+    return save(paths, { ...s, turn: s.turn + 1, turn_started_at: now(), turn_request });
   });
 }
 

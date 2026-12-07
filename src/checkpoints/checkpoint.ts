@@ -142,7 +142,15 @@ export function buildCheckpoint(ctx: Ctx, tag: string, opts: { markShown?: boole
   const snap = snapshot(ctx, tag);
   const autoLogged = readJournal(paths, tag).filter((e) => e.review === 'auto').length;
   const text = renderCheckpoint({
-    entries: snap.entries.map((e) => ({ id: e.id, maturity: e.maturity, statement: e.statement, ...(e.where !== undefined ? { where: e.where } : {}) })),
+    entries: snap.entries.map((e) => ({
+      id: e.id,
+      maturity: e.maturity,
+      statement: e.statement,
+      ...(e.where !== undefined ? { where: e.where } : {}),
+      ...(e.request !== undefined ? { request: e.request } : {}),
+      ...(e.passage !== undefined ? { passage: e.passage } : {}),
+      ...(e.rationale !== undefined ? { rationale: e.rationale } : {}),
+    })),
     sinceLastReview: snap.entries.some((e) => e.session !== tag || e.turn < session.turn),
     autoLogged,
     promotions: snap.promotions.map((p) => ({ id: p.id, confirmed: p.confirmed, to: p.to, requiresSave: p.requires_save === true })),

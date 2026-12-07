@@ -10,7 +10,7 @@ export function prompt({ input, paths, tag }: HookCtx): string | undefined {
   if (typeof input.prompt !== 'string') throw new PrinciplesError('E_USAGE', 'hook input has no prompt string');
   if (!isInitialized(paths)) return undefined;
   if (loadSession(paths, tag) === null) startSession(paths, tag, 'startup', attendedFromEnv(process.env));
-  beginTurn(paths, tag);
+  beginTurn(paths, tag, input.prompt);
   const text = input.prompt;
   if (text.trim().startsWith('/')) return undefined;
 

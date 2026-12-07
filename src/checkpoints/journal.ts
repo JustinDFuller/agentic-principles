@@ -4,6 +4,7 @@ import { writeFileAtomic } from '../foundation/atomic.ts';
 import { now } from '../foundation/clock.ts';
 import { PrinciplesError, stateDamaged } from '../foundation/errors.ts';
 import { getSetting } from '../settings/settings.ts';
+import { flat, truncate } from '../vocabulary/vocabulary.ts';
 import type { Config, Paths } from '../store/config.ts';
 import type { Registry, ResolvedRecord } from '../store/registry.ts';
 import { ensureSession, type MeaningSnapshot } from '../sessions/sessions.ts';
@@ -23,9 +24,19 @@ export interface JournalEntry {
   strength: string;
   statement: string;
   where?: string;
+  request?: string;
+  passage?: string;
+  rationale?: string;
   review: ReviewKind;
   status: EntryStatus;
 }
+
+export interface AppliedContext {
+  request?: string;
+  passages?: Record<string, string>;
+}
+
+const RATIONALE_MAX = 300;
 
 export const LEDGER_LEVEL = 'user';
 
@@ -42,7 +53,7 @@ function isJournalEntry(v: unknown): v is JournalEntry {
     typeof e.mv === 'number' &&
     (REVIEW_KINDS as readonly unknown[]).includes(e.review) &&
     (ENTRY_STATUSES as readonly unknown[]).includes(e.status) &&
-    (e.where === undefined || typeof e.where === 'string')
+    ['where', 'request', 'passage', 'rationale'].every((k) => e[k] === undefined || typeof e[k] === 'string')
   );
 }
 
@@ -140,6 +151,7 @@ export function recordApplied(
   ids: string[],
   where?: string,
   snapshots?: Record<string, MeaningSnapshot>,
+  context?: AppliedContext,
 ): RecordResult {
   const { inactive } = partitionActive(registry, ids);
   if (inactive.length > 0) {
@@ -179,6 +191,8 @@ export function recordApplied(
         const mv = injected?.mv ?? Number(rec.entity.meaning_version);
         const statement = injected?.statement ?? String(rec.entity.statement);
         const review = reviewFor(config, maturity);
+        const passage = context?.passages?.[id];
+        const rationale = truncate(flat(String(rec.entity.rationale ?? '')), RATIONALE_MAX);
         const entry: JournalEntry = {
           type: 'applied',
           at,
@@ -190,6 +204,9 @@ export function recordApplied(
           strength,
           statement,
           ...(where !== undefined && where !== '' ? { where } : {}),
+          ...(context?.request ? { request: context.request } : {}),
+          ...(passage ? { passage } : {}),
+          ...(rationale !== '' ? { rationale } : {}),
           review,
           status: review === 'auto' ? 'confirmed' : 'unreviewed',
         };

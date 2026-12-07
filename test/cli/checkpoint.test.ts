@@ -71,8 +71,16 @@ describe('journal, checkpoint and maturity (CLI)', () => {
         'Principle checkpoint — this turn',
         `  Applied  ${w}  (workshop)`,
         `    "${WORKSHOP}"`,
+        '    You said:  (not recorded)',
+        '    I wrote:   (not recorded)',
+        '    Reason:    Because flags left in place become untested permanent',
+        '               branches.',
         `  Applied  ${t}  (tested)`,
         `    "${TESTED}"`,
+        '    You said:  (not recorded)',
+        '    I wrote:   (not recorded)',
+        '    Reason:    Because flags left in place become untested permanent',
+        '               branches.',
         idLine(r.env.data.checkpoint_id),
       ].join('\n'),
     );
@@ -88,7 +96,17 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     const now = sb.run(['checkpoint', 'show', '--session', S1]);
     assert.equal(
       now.env.data.text,
-      ['Principle checkpoint — this turn', `  Applied  ${t}  (tested)`, `    "${TESTED}"`, '    where: src/deep/path.ts', idLine(now.env.data.checkpoint_id)].join('\n'),
+      [
+        'Principle checkpoint — this turn',
+        `  Applied  ${t}  (tested)`,
+        `    "${TESTED}"`,
+        '    You said:  (not recorded)',
+        '    I wrote:   (not recorded)',
+        '    Reason:    Because flags left in place become untested permanent',
+        '               branches.',
+        '    where: src/deep/path.ts',
+        idLine(now.env.data.checkpoint_id),
+      ].join('\n'),
     );
     sb.hook('prompt', { session_id: 'one', prompt: 'x' });
     assert.match(sb.run(['checkpoint', 'show', '--session', S1]).env.data.text, /^Principle checkpoint — since your last review\n/);
@@ -447,6 +465,43 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     const r = sb.run(['checkpoint', 'show', '--session', S1]);
     assert.equal(r.status, 2);
     assert.equal(r.env.errors[0]!.code, 'E_STATE_DAMAGED');
+  });
+
+  it('a journal written before the context fields existed still loads, and says the context was not recorded', () => {
+    const file = join(sb.state, 'journal', `${S1}.jsonl`);
+    mkdirSync(join(sb.state, 'journal'), { recursive: true });
+    const old = { type: 'applied', at: '2026-11-29T12:00:00Z', session: S1, turn: 1, id: w, mv: 1, maturity: 'workshop', strength: 'should', statement: WORKSHOP, review: 'needed', status: 'unreviewed' };
+    writeFileSync(file, `${JSON.stringify(old)}\n`);
+    const r = sb.run(['checkpoint', 'show', '--session', S1]);
+    assert.equal(r.status, 0, r.stdout);
+    assert.ok(r.env.data.text.includes('    You said:  (not recorded)'));
+    assert.ok(r.env.data.text.includes('    I wrote:   (not recorded)'));
+    assert.ok(!r.env.data.text.includes('Reason:'));
+  });
+
+  it('the checkpoint id is the same with and without the context fields', () => {
+    record(S1, w);
+    const file = join(sb.state, 'journal', `${S1}.jsonl`);
+    const line = JSON.parse(readFileSync(file, 'utf8').trim()) as Record<string, unknown>;
+    const without = { ...line };
+    delete without.request;
+    delete without.passage;
+    delete without.rationale;
+    writeFileSync(file, `${JSON.stringify(without)}\n`);
+    const bare = cp(S1);
+    writeFileSync(file, `${JSON.stringify({ ...without, request: 'Please keep it small', passage: 'Applying it here.', rationale: 'Because it helps.' })}\n`);
+    assert.equal(cp(S1), bare);
+  });
+
+  it('a session whose turn_request is not a string is E_STATE_DAMAGED', () => {
+    record(S1, w);
+    const file = join(sb.state, 'sessions', `${S1}.json`);
+    const s = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    writeFileSync(file, `${JSON.stringify({ ...s, turn_request: 42 })}\n`);
+    const r = sb.run(['checkpoint', 'show', '--session', S1]);
+    assert.equal(r.status, 2);
+    assert.equal(r.env.errors[0]!.code, 'E_STATE_DAMAGED');
+    assert.match(r.env.errors[0]!.message, /turn_request is not a string/);
   });
 
   it('an empty checkpoint and one with only a promotion have different ids', () => {

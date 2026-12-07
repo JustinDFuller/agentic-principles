@@ -143,6 +143,18 @@ describe('claude-code hooks', () => {
       assert.ok(!r.json.systemMessage.includes('\n'));
     });
 
+    it('a session whose turn_request is not a string stops the prompt hook', () => {
+      setup();
+      start();
+      hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' });
+      const file = join(sb.state, 'sessions', `${TAG}.json`);
+      const s = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+      writeFileSync(file, JSON.stringify({ ...s, turn_request: 42 }));
+      const r = hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' });
+      assert.equal(r.status, 0);
+      assert.match(r.json.systemMessage, /the prompt hook stopped: .*turn_request is not a string/);
+    });
+
     it('a damaged session file names internal bookkeeping in the systemMessage', () => {
       setup();
       start();
@@ -426,6 +438,61 @@ describe('claude-code hooks', () => {
       assert.ok(!shown.text.includes('after a review'));
       assert.deepEqual(shown.entries.map((e: { mv: number }) => e.mv), [1]);
     });
+
+    it('the checkpoint shows what the user asked, the paragraph that cites, and the principle reason', () => {
+      const id = setup();
+      start();
+      hook('prompt', { session_id: SID, prompt: 'Please keep the change small' });
+      stop(`I read the module first.\n\nApplying ${id}: "${STATEMENT}" so the change adds no new flag.`);
+      const shown = sb.run(['checkpoint', 'show', '--session', TAG]).env.data;
+      const text = shown.text.replace(/\n {2,}/g, ' ');
+      assert.ok(text.includes('You said:  "Please keep the change small"'));
+      assert.ok(text.includes(`I wrote:   "Applying ${id}: "${STATEMENT}" so the change adds no new flag."`));
+      assert.ok(!text.includes('I read the module first.'));
+      assert.ok(text.includes('Reason:    Because flags left in place become untested permanent branches.'));
+      assert.deepEqual(
+        [shown.entries[0].request, shown.entries[0].passage, shown.entries[0].rationale],
+        ['Please keep the change small', `Applying ${id}: "${STATEMENT}" so the change adds no new flag.`, 'Because flags left in place become untested permanent branches.'],
+      );
+    });
+
+    it('a request is one line, and one longer than 240 characters is cut with an ellipsis', () => {
+      const id = setup();
+      start();
+      hook('prompt', { session_id: SID, prompt: `Please keep\nthe change small ${'x'.repeat(300)}` });
+      stop(`Applying ${id}: "${STATEMENT}" done.`);
+      const [entry] = sb.run(['checkpoint', 'show', '--session', TAG]).env.data.entries;
+      assert.equal(entry.request.length, 240);
+      assert.ok(entry.request.startsWith('Please keep the change small xxx'));
+      assert.ok(entry.request.endsWith('…'));
+      assert.ok(!entry.request.includes('\n'));
+    });
+
+    it('a multi-line request is joined into one line', () => {
+      const id = setup();
+      start();
+      hook('prompt', { session_id: SID, prompt: 'Please keep\nthe change   small' });
+      stop(`Applying ${id}: "${STATEMENT}" done.`);
+      assert.equal(sb.run(['checkpoint', 'show', '--session', TAG]).env.data.entries[0].request, 'Please keep the change small');
+    });
+
+    it('a cited paragraph is one line, cut to 400 characters with an ellipsis', () => {
+      const id = setup();
+      start();
+      stop(`Applying ${id}: "${STATEMENT}"\n${'word '.repeat(200)}`);
+      const [entry] = sb.run(['checkpoint', 'show', '--session', TAG]).env.data.entries;
+      assert.equal(entry.passage.length, 400);
+      assert.ok(entry.passage.endsWith('…'));
+      assert.ok(!entry.passage.includes('\n'));
+    });
+
+    it('every line of a checkpoint with long request and passage text is within 72 columns', () => {
+      const id = setup();
+      start();
+      hook('prompt', { session_id: SID, prompt: `${Array.from({ length: 60 }, (_, i) => `word${i}`).join(' ')} ${'y'.repeat(90)}` });
+      stop(`Applying ${id}: "${STATEMENT}" ${Array.from({ length: 80 }, (_, i) => `part${i}`).join(' ')} ${'z'.repeat(90)}`);
+      for (const line of showText().split('\n')) assert.ok(line.length <= 72, line);
+    });
   });
 
   describe('hook input invariants', () => {
@@ -486,5 +553,10 @@ describe('claude-code hooks', () => {
     const r = sb.run(['protocol']);
     assert.match(r.env.data.text, /# agentic-principles: agent protocol/);
     assert.match(r.env.data.text, /Every turn:/);
+  });
+
+  it('the card tells the agent to cite a principle only when it changed what it did', () => {
+    const r = sb.run(['protocol']);
+    assert.ok(r.env.data.text.includes('Cite a principle only when it changed what you did, and say how in the same sentence. A citation with no stated effect is noise: the user will be asked about it.'));
   });
 });
