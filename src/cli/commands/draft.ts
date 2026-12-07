@@ -7,6 +7,9 @@ import type { Registry } from '../../store/registry.ts';
 import { withStateLock, withStoreLocks, type StoreRoot } from '../../store/lock.ts';
 import { assertCanApprove, clearConflict, loadSession } from '../../sessions/sessions.ts';
 import { DRAFT_MESSAGES, MARKERS, MESSAGES } from '../../vocabulary/vocabulary.ts';
+import { openProblems } from '../../problems/problems.ts';
+import { getSetting } from '../../settings/settings.ts';
+import type { Config } from '../../store/config.ts';
 import type { YamlMap, YamlValue } from '../../foundation/yaml.ts';
 import { asList, asMap, flag, openStore, parseCmd, str, summaryOf, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
@@ -315,6 +318,23 @@ function commitDraft(paths: Paths, registry: Registry, draft: Draft, quote: stri
   return finishCommit(paths, draft, entity, landed);
 }
 
+function withProblems(config: Config, registry: Registry, draft: Draft, result: CommandResult): CommandResult {
+  if (draft.kind !== 'case' || draft.entity.outcome !== 'corrected') return result;
+  const threshold = Number(getSetting(config, 'review.problem_threshold'));
+  const problems = asList(draft.entity.principles).flatMap((p) => {
+    const applied = asMap(p);
+    if (applied === undefined || applied.role !== 'applied' || typeof applied.id !== 'string') return [];
+    const open = openProblems(registry, applied.id).reduce((n, g) => n + g.open.length, 0);
+    return open >= threshold ? [{ id: applied.id, open, threshold }] : [];
+  });
+  if (problems.length === 0) return result;
+  return {
+    ...result,
+    data: { ...result.data, problems },
+    next: [...(result.next ?? []), ...problems.map((p) => MESSAGES.problemsNudge(p.id, p.open, p.threshold))],
+  };
+}
+
 export function commit(args: string[]): CommandResult {
   const { values, positionals } = parseCmd(args, commitSpec, { min: 1, max: 1 });
   if (!flag(values, 'approved')) {
@@ -323,17 +343,17 @@ export function commit(args: string[]): CommandResult {
     });
   }
   const token = positionals[0]!;
-  const { paths, registry } = openStore();
+  const { paths, config, registry } = openStore();
   const first = loadDraft(paths, token);
-  if (first.committed !== undefined) return committedResult(first, first.committed);
+  if (first.committed !== undefined) return withProblems(config, registry, first, committedResult(first, first.committed));
   assertCanApprove(paths, first.session);
   const quote = str(values, 'approval-quote');
   return withStoreLocks(storeRootsFor(registry, first), () =>
     withStateLock(paths, () => {
       registry.refresh();
       const draft = loadDraft(paths, token);
-      if (draft.committed !== undefined) return committedResult(draft, draft.committed);
-      return commitDraft(paths, registry, draft, quote);
+      if (draft.committed !== undefined) return withProblems(config, registry, draft, committedResult(draft, draft.committed));
+      return withProblems(config, registry, draft, commitDraft(paths, registry, draft, quote));
     }),
   );
 }

@@ -119,7 +119,25 @@ When a hook adds `Possible correction or preference: …` to the context, treat 
 - **Cite.** Whenever you apply a principle, cite it with the exact `cite` string: `Applying P-…: "…"` for a workshop principle, `[P-…]` otherwise. The harness records citations in the session journal.
 - **Checkpoint.** Before ending a turn in which you cited a workshop or tested principle, run `principles checkpoint show --session <S-tag>`. If `data.due` is true, paste `data.text` and ask with `data.options`:
   - "Looks right — save": `principles checkpoint commit --session <S-tag> --checkpoint <data.checkpoint_id> --approved`. Add `--promote <ids>` only for promotions the user accepted.
-  - "Something's wrong": ask which use was wrong, then correct one entry at a time with its key: `principles checkpoint correct <key> --session <S-tag> --checkpoint <data.checkpoint_id> --approved`. After each one, run `principles checkpoint show --session <S-tag>` again and use its new `data.checkpoint_id`. Follow `next`.
+  - "Something's wrong": ask which use was wrong, then correct one entry at a time with its key: `principles checkpoint correct <key> --session <S-tag> --checkpoint <data.checkpoint_id> --approved`. After each one, run `principles checkpoint show --session <S-tag>` again and use its new `data.checkpoint_id`. Then ask whether the wording needs a change, with three choices:
+    First draft the example, so the user can see its card:
+    ```
+    principles case draft --session <S-tag> <<'EOF'
+    situation: <what you did this turn, one or two sentences>
+    principles:
+      - id: <the principle id>
+        role: applied
+        meaning_version: <the entry's mv from data.entries>
+    decision: <what should have happened, in the user's words>
+    outcome: corrected
+    EOF
+    ```
+    Then ask whether the wording needs a change, with three choices:
+    - "Change the wording now": discard the case draft (`principles draft discard <D-token>`), then revise the principle (§5).
+    - "Keep this example for later": show the card from `data.card`. If the user confirms, run `principles commit <D-token> --approved`. If `data.problems` is not empty, tell the user briefly and offer to look at them with `principles problems`.
+    - "The wording is fine": discard the case draft (`principles draft discard <D-token>`). Nothing more to record.
+
+    Follow `next`.
   - "Review later": `principles checkpoint defer --session <S-tag> --checkpoint <data.checkpoint_id>`.
 - **Promotion.** When the checkpoint says `Ready to promote`, ask whether to promote. When it says `Firmer version available`, offer a firmer wording as a principle check. Only for a principle the checkpoint offered a firmer version of, run `principles show <id>` to get its `version`, then:
   ```

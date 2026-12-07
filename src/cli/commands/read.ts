@@ -106,7 +106,18 @@ export function show(args: string[]): CommandResult {
     data.cases = registry
       .list('case')
       .filter((c) => asList(c.entity.principles).some((p) => asMap(p)?.id === id))
-      .map((c) => ({ id: c.entity.id, situation: c.entity.situation, outcome: c.entity.outcome }));
+      .map((c) => {
+        const entry = asList(c.entity.principles).map(asMap).find((p) => p?.id === id);
+        return {
+          id: c.entity.id,
+          situation: c.entity.situation,
+          decision: c.entity.decision,
+          outcome: c.entity.outcome,
+          role: entry?.role,
+          meaning_version: entry?.meaning_version,
+          open: c.entity.outcome === 'corrected' && entry?.role === 'applied' && entry.meaning_version === rec.entity.meaning_version,
+        };
+      });
   }
   return { data };
 }

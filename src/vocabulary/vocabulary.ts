@@ -1,5 +1,6 @@
 import type { YamlMap } from '../foundation/yaml.ts';
 import { PrinciplesError } from '../foundation/errors.ts';
+import type { ProblemGroup } from '../problems/problems.ts';
 
 export const GLOSS = {
   strength: {
@@ -280,6 +281,8 @@ export function renderCaseSummary(c: YamlMap, opts: { draftToken?: string } = {}
 }
 
 export const MESSAGES = {
+  problemsNudge: (id: string, open: number, threshold: number): string =>
+    `${id} now has ${open} recorded problems at its current wording (the bar is ${threshold}). Offer to look at them together: run the principles:review skill and choose "Problems to look at"`,
   notSetUp: "agentic-principles isn't set up — run /principles:onboard",
   retired: (id: string, reason: string) => `Retired ${id}: ${reason}`,
   merged: (id: string, into: string) => `Merged ${id} into ${into}`,
@@ -305,6 +308,19 @@ export function describeChange(change: 'semantic' | 'editorial' | 'firming', fie
   if (change === 'editorial') return reason ?? `wording only: ${fields.join(', ')}`;
   if (change === 'firming') return `firmer version approved: ${fields.join(', ')}`;
   return `meaning changed: ${fields.join(', ')}`;
+}
+
+export function renderProblems(groups: ProblemGroup[]): string {
+  if (groups.length === 0) return 'No recorded problems.';
+  return groups
+    .map((g) => {
+      const count = `${g.open.length} open ${g.open.length === 1 ? 'problem' : 'problems'}`;
+      const earlier = g.earlier > 0 ? ` (${g.earlier} earlier)` : '';
+      const lines = [`${g.id} — ${count}${earlier}`, quoted(flat(g.statement), '  ')];
+      for (const e of g.open) lines.push(`  ${e.case}  ${truncate(flat(e.situation), 60)} → ${truncate(flat(e.decision), 60)}`);
+      return lines.join('\n');
+    })
+    .join('\n\n');
 }
 
 export function renderLegend(): string {
@@ -441,6 +457,17 @@ export const SETTING_QUESTIONS: Record<string, SettingQuestion> = {
       { label: '5 uses', value: '5', description: 'Trusted later, on more proof.' },
     ],
   },
+  'review.problem_threshold': {
+    question: 'How many recorded problems with a principle before I suggest looking at them together?',
+    header: 'Problems',
+    explain:
+      'When a use of a principle is marked wrong and you choose to keep the example for later, I save it. When a principle has this many examples at its current wording, I suggest looking at them together. A lower number means I raise it sooner.',
+    options: [
+      { label: '2 examples', value: '2', description: 'Raised sooner, on less evidence.' },
+      { label: '3 examples', value: '3', description: 'A middle path.' },
+      { label: '5 examples', value: '5', description: 'Raised later, on more evidence.' },
+    ],
+  },
   'maturity.thresholds.stable.confirmed_uses': {
     question: 'How many confirmed uses should a tested principle need to become stable?',
     header: 'To stable',
@@ -538,7 +565,8 @@ export const CHECKPOINT_MESSAGES = {
   deferred: 'Kept for later review',
   correctionSummary: (note: string | undefined) => `correction: ${note !== undefined && note !== '' ? note : 'user said this use was wrong'}`,
   promotionSummary: (from: string, to: string, uses: number, sessions: number) => `${from} → ${to} (${uses} confirmed uses, ${sessions} sessions)`,
-  askWhatWasWrong: (id: string, version: number) => `Ask the user what was wrong, then run: principles principle revise ${id} --expected-version ${version}`,
+  askWhatWasWrong: (id: string, version: number) =>
+    `Ask the user whether the wording of ${id} needs a change. Offer three choices: change the wording now (run: principles principle revise ${id} --expected-version ${version}); keep this example for later (draft it with principles case draft, outcome corrected, as the checkpoint skill describes); or leave the wording as it is.`,
   showAgain: (tag: string) =>
     `Run principles checkpoint show --session ${tag} again before saving the rest: the corrected use is no longer pending, so the checkpoint id has changed`,
   pending: (held: number, drafts: number) => `Pending: ${held} held checkpoint entries; ${drafts} open drafts`,

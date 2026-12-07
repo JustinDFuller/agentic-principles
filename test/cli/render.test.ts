@@ -62,7 +62,8 @@ describe('render, list and settings', () => {
     assert.equal(s['maturity.thresholds.stable.sessions'].value, 3);
     assert.equal(s['inject.index_max_chars'].value, 5500);
     assert.equal(s['inject.prompt_min_score'].value, 2.5);
-    assert.equal(Object.keys(s).length, 16);
+    assert.equal(s['review.problem_threshold'].value, 3);
+    assert.equal(Object.keys(s).length, 17);
   });
 
   it('settings set without --approved is refused with E_NEEDS_USER and changes nothing', () => {

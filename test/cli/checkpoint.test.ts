@@ -202,7 +202,7 @@ describe('journal, checkpoint and maturity (CLI)', () => {
     const r = sb.run(['checkpoint', 'correct', t, '--session', S1, '--checkpoint', cp(S1), '--approved'], 'That was too broad here.');
     assert.equal(r.status, 0, r.stdout);
     assert.equal(r.env.data.message, `Noted: ${t} was wrong here; it is back to workshop`);
-    assert.deepEqual(r.env.next, [`Ask the user what was wrong, then run: principles principle revise ${t} --expected-version ${r.env.data.version}`, CHECKPOINT_MESSAGES.showAgain(S1)]);
+    assert.deepEqual(r.env.next, [CHECKPOINT_MESSAGES.askWhatWasWrong(t, r.env.data.version), CHECKPOINT_MESSAGES.showAgain(S1)]);
     const shown = sb.run(['show', t]);
     assert.equal(shown.env.data.record.maturity, 'workshop');
     assert.equal(shown.env.data.version, r.env.data.version);

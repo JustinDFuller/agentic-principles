@@ -5,6 +5,7 @@ import { caseDraft, caseDraftSpec } from './commands/case.ts';
 import { checkpointCommit, checkpointCommitSpec, checkpointCorrect, checkpointCorrectSpec, checkpointDefer, checkpointDeferSpec, checkpointSessionEnd, checkpointSessionEndSpec, checkpointShow, checkpointShowSpec, pending, pendingSpec } from './commands/checkpoint.ts';
 import { doctor, doctorSpec } from './commands/doctor.ts';
 import { commit, commitSpec, draftDiscard, draftDiscardSpec, draftList, draftListSpec, draftShow, draftShowSpec } from './commands/draft.ts';
+import { problems, problemsSpec } from './commands/problems.ts';
 import { principleDraft, principleDraftSpec, principleMerge, principleMergeSpec, principleRetire, principleRetireSpec, principleRevise, principleReviseSpec } from './commands/principle.ts';
 import { indexRebuild, indexRebuildSpec } from './commands/indexcmd.ts';
 import { journalRecord, journalRecordSpec } from './commands/journal.ts';
@@ -55,6 +56,7 @@ export const COMMANDS: CommandTable = {
   resolve: leaf(resolveCmdSpec, resolveCmd),
   gate: leaf(gateSpec, gate),
   pending: leaf(pendingSpec, pending),
+  problems: leaf(problemsSpec, problems),
   journal: { record: leaf(journalRecordSpec, journalRecord) },
   checkpoint: {
     show: leaf(checkpointShowSpec, checkpointShow),

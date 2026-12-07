@@ -26,10 +26,18 @@ export function caseDraft(args: string[]): CommandResult {
     if (m === undefined || typeof m.id !== 'string') {
       throw new PrinciplesError('E_INVALID', `principles[${i}] needs an id`, { field: `principles[${i}].id` });
     }
-    onlyKeys(m, ['id', 'role'], `principles[${i}]`);
+    onlyKeys(m, ['id', 'role', 'meaning_version'], `principles[${i}]`);
     const rec = registry.get(m.id);
     if (rec.kind !== 'principle') throw new PrinciplesError('E_INVALID', `principles[${i}].id must be a principle id`, { field: `principles[${i}].id` });
-    return { id: String(rec.entity.id), meaning_version: Number(rec.entity.meaning_version), ...(m.role !== undefined ? { role: m.role } : {}) };
+    const current = Number(rec.entity.meaning_version);
+    if (m.meaning_version !== undefined && (typeof m.meaning_version !== 'number' || !Number.isInteger(m.meaning_version) || m.meaning_version < 1 || m.meaning_version > current)) {
+      throw new PrinciplesError('E_INVALID', `principles[${i}].meaning_version must be a whole number from 1 to ${current}`, { field: `principles[${i}].meaning_version` });
+    }
+    return {
+      id: String(rec.entity.id),
+      meaning_version: m.meaning_version === undefined ? current : Number(m.meaning_version),
+      ...(m.role !== undefined ? { role: m.role } : {}),
+    };
   });
   const at = now();
   const entity: YamlMap = {

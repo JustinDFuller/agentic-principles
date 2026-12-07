@@ -1,6 +1,6 @@
 ---
 description: "Show and confirm the principle checkpoint: the uses of workshop and tested principles logged this turn or session, promotions, and held entries. Use before ending a turn that cited a workshop or tested principle, when a hook says a checkpoint is due, or when the user runs /principles:checkpoint."
-allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/principles checkpoint show *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles checkpoint commit *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles checkpoint correct *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles checkpoint defer *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles principle revise *)", "AskUserQuestion"]
+allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/principles checkpoint show *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles checkpoint commit *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles checkpoint correct *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles checkpoint defer *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles principle revise *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles case draft *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles commit *)", "Bash(${CLAUDE_PLUGIN_ROOT}/principles draft discard *)", "AskUserQuestion"]
 ---
 
 Show the principle checkpoint and record the user's review. The CLI is `${CLAUDE_PLUGIN_ROOT}/principles`; it is written as `principles` below.
@@ -26,7 +26,35 @@ Show the principle checkpoint and record the user's review. The CLI is `${CLAUDE
      - Correct **one** entry at a time: run `principles checkpoint correct <key> --session <S-tag> --checkpoint <data.checkpoint_id> --approved` with the user's note on stdin, only after the user said which use was wrong, and paste `data.message`.
      - After each `correct`, run `principles checkpoint show --session <S-tag>` again. A corrected use is no longer pending, so the checkpoint id has changed: use the new `data.checkpoint_id` for the next action, including the next `correct`.
      - When no wrong use is left, if `data.due` is true, ask "Save the other uses as confirmed?" and commit with the latest `data.checkpoint_id`.
-     - Follow `next[]`: ask what was wrong and revise the principle with the `principles:new` skill.
+     - After each `correct`, and after re-running `show`, ask about the wording with this flow:
+       a. Draft the example before asking, so its card can be shown. Put this on stdin, using the quoted heredoc, and run `principles case draft --session <S-tag>`:
+          ```
+          principles case draft --session <S-tag> <<'EOF'
+          situation: <what you did that turn, one or two plain sentences>
+          principles:
+            - id: <the principle id>
+              role: applied
+              meaning_version: <the entry's mv from data.entries>
+          decision: <what should have happened, in the user's words where they gave them>
+          outcome: corrected
+          feedback_quote: "<the user's note, if any>"
+          EOF
+          ```
+          The principle id is the part of the entry's `key` after the colon. Leave out `feedback_quote` if the user gave no note.
+       b. Ask with AskUserQuestion:
+          - **question:** `Was the problem the principle's wording, or how it was applied?`
+          - **header:** `Wording`
+          - **options:**
+            - `Change the wording now` (description: "Revise the principle with the principles:new skill.")
+            - `Keep this example for later` (description: "Saves the example below. The wording stays as it is. You decide once there are several."; put the case card `data.card` in this option's preview)
+            - `The wording is fine` (description: "My mistake. Nothing more to record.")
+       c. Act on the answer:
+          - `Change the wording now`: discard the case draft (`principles draft discard <D-token>`), then use the `principles:new` skill with `principles principle revise`.
+          - `The wording is fine`: discard the case draft (`principles draft discard <D-token>`).
+          - `Keep this example for later`: the pick approves the card. Run `principles commit <D-token> --approved` and paste `data.message`. If `data.problems` is not empty, say so in one plain sentence taken from the `next[]` line, then ask with AskUserQuestion:
+            - **question:** `Look at them together now?`
+            - **header:** `Problems`
+            - **options:** `Yes, review them now` (description: "Opens the Problems to look at area of /principles:review.") and `Later` (description: "They stay saved and are listed in /principles:review any time."). On yes, use the `principles:review` skill.
    - **`Review later`:** run `principles checkpoint defer --session <S-tag> --checkpoint <data.checkpoint_id>` and paste `data.message`.
 
 4. **Firmer versions.** If `data.firming_offers` is not empty and the principle was promoted to the level in the offer, offer a firmer wording as a Principle check (`principles:new` skill, using `principles principle revise <id> --expected-version <v> --firming`).

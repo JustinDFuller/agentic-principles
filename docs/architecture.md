@@ -14,6 +14,7 @@ agentic-principles finds out a user's principles, stores them, and gives them to
 | Conflicts | `src/conflicts/` | Resolution of two principles from recorded relations and meta-principles only. |
 | Retrieval | `src/retrieval/` | Scoring principles against text, choosing what to inject for a prompt, and resolving pairs of injected principles. |
 | Checkpoints | `src/checkpoints/` | The session journal of principles applied, the checkpoint the user reviews, and maturity computed from confirmed uses. |
+| Problems | `src/problems/` | Recorded problems: examples of a principle applied wrongly, kept until the user decides. |
 | Sessions | `src/sessions/` | Per-session state: turn, injected principles, attended or not, open conflicts. |
 | Settings | `src/settings/` | Profiles (`hands-on`) and validated overrides. |
 | Vocabulary | `src/vocabulary/` | Every sentence a user or agent reads: cards, legend, the how-it-works guide, onboarding settings questions, checkpoint, markers, the protocol card, hook reasons. |
@@ -135,6 +136,14 @@ The lock files are ignored by git. `init` writes `<store>/.gitignore` with `.pri
 - `correct` writes its ledger event first. It resets maturity only for the exact record the use was journaled with: it must be active, at the same meaning version, and not a merge successor. It updates the journal last.
 - A use is journaled with the meaning that was injected into the session, when it was injected. Otherwise it is journaled with the current record. The snapshot also holds its maturity and strength, and those decide whether the use is reviewed.
 - A `relation` is stale when an endpoint changed meaning after it was recorded, or when an endpoint was merged. If a stale `precedes` or `tension` relation touches either principle and its `when` isn't false here, `resolve` returns `needs_judgment` (`stale_rule`) before anything else. Stale relations are never used for chains, refinement or meta-principle order. doctor warns `STALE_RELATION`.
+
+### Problems
+- A problem example is a case with outcome `corrected` and one principle with role `applied`. It records the meaning version the use was recorded under.
+- An example is open while its principle's meaning version is unchanged. A semantic revision makes earlier examples history, so counting starts fresh.
+- An example counts only for an active principle under its own id. A merge successor never gets it.
+- `principles problems` lists, per principle, its open examples and how many earlier (history) examples it has.
+- `principles case draft` accepts `meaning_version` on each principles entry. Use the checkpoint entry's `mv`.
+- When a saved example brings a principle to `review.problem_threshold` open examples (default 3), `principles commit` returns it in `data.problems`, with a `next[]` line. `checkpoint show` does not nudge, so the checkpoint id and text are unaffected.
 
 ### Claude Code adapter
 - Hook stdin is valid hook JSON with a `session_id`.

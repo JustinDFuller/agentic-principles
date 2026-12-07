@@ -14,6 +14,7 @@ const ONBOARDING_SETTINGS = [
   'maturity.thresholds.tested.confirmed_uses',
   'maturity.thresholds.stable.confirmed_uses',
   'maturity.thresholds.stable.sessions',
+  'review.problem_threshold',
   'strength.firming',
   'inject.prompt_min_score',
 ];
