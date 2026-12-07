@@ -106,6 +106,19 @@ describe('terms, relations, cases', () => {
     assert.equal(only.env.data.card.includes('note:'), false);
   });
 
+  it('a relation draft card shows its rationale; the one-line forms do not', () => {
+    const a = sb.commitPrinciple('Prefer small steps.');
+    const b = sb.commitPrinciple('Prefer finishing what was started.');
+    const d = sb.run(['relation', 'draft'], `type: precedes\nfrom: ${a}\nto: ${b}\nrationale: Finishing wins over splitting work forever.\n`);
+    assert.equal(d.status, 0, d.stdout);
+    assert.match(d.env.data.card, /Why:\s+Finishing wins over splitting work forever\./);
+    const id = sb.run(['commit', d.env.data.token, '--approved']).env.data.id;
+    const withRel = sb.run(['show', a, '--with', 'relations']);
+    assert.equal(withRel.env.data.relations[0].id, id);
+    assert.equal(withRel.env.data.relations[0].line.includes('Why:'), false);
+    assert.equal(sb.run(['list', '--kind', 'relation']).stdout.includes('Why:'), false);
+  });
+
   it('case draft and commit', () => {
     const p = sb.commitPrinciple('Prefer small steps.');
     const d = sb.run(

@@ -6,7 +6,7 @@ import type { Registry } from '../store/registry.ts';
 import { confirmNext } from '../gate/gate.ts';
 import { getSetting } from '../settings/settings.ts';
 import type { Draft } from '../drafts/drafts.ts';
-import { MESSAGES, renderCaseSummary, renderChangedLine, renderPrincipleCard, renderRelationLine, renderTermCard } from '../vocabulary/vocabulary.ts';
+import { MESSAGES, renderCaseSummary, renderChangedLine, renderPrincipleCard, renderRelationCard, renderTermCard } from '../vocabulary/vocabulary.ts';
 import type { YamlMap, YamlValue } from '../foundation/yaml.ts';
 import { asList, asMap } from './common.ts';
 
@@ -34,7 +34,7 @@ export function renderCard(kind: RecordKind, entity: YamlMap, registry: Registry
     case 'term':
       return renderTermCard(entity, opts);
     case 'relation':
-      return renderRelationLine(entity, draftToken);
+      return renderRelationCard(entity, draftToken);
     case 'case':
       return renderCaseSummary(entity, opts);
   }

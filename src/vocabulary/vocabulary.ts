@@ -247,6 +247,12 @@ export function renderRelationLine(r: YamlMap, draftToken?: string): string {
   return `${label}: ${from} ${type} ${to}${condition} — ${gloss(GLOSS.relation, type)}${draftToken !== undefined ? ` (draft ${draftToken})` : ''}`;
 }
 
+export function renderRelationCard(r: YamlMap, draftToken?: string): string {
+  const line = renderRelationLine(r, draftToken);
+  const rationale = str(r.rationale);
+  return rationale !== '' ? `${line}\n${field('Why', rationale)}` : line;
+}
+
 export function renderIndexLine(p: YamlMap): string {
   const tags = list(map(p.applies_when).tags).map((t) => `#${flat(String(t))}`).join(' ');
   const kind = p.kind === 'meta' ? 'meta/' : '';

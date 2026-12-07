@@ -5,7 +5,7 @@ import { SCHEMAS, validate } from '../../records/schema.ts';
 import type { YamlMap } from '../../foundation/yaml.ts';
 import { asList, asMap, onlyKeys, openStore, parseCmd, parseInput, readStdin, sessionFlag, str, type CommandSpec } from '../common.ts';
 import type { CommandResult } from '../envelope.ts';
-import { PLACEHOLDER, commitNext, renderCard } from '../records.ts';
+import { PLACEHOLDER, commitNext, renderDraftCard } from '../records.ts';
 
 export const caseDraftSpec: CommandSpec = {
   usage: 'case draft [--session S-…]',
@@ -57,7 +57,7 @@ export function caseDraft(args: string[]): CommandResult {
   delete entity.id;
   const draft = createDraft(paths, { op: 'create', kind: 'case', entity, ...(session !== undefined ? { session } : {}) });
   return {
-    data: { token: draft.token, op: 'create', kind: 'case', card: renderCard('case', entity, registry, draft.token), expires_at: draft.expires_at },
+    data: { token: draft.token, op: 'create', kind: 'case', card: renderDraftCard(draft, registry), expires_at: draft.expires_at },
     next: commitNext(draft.token, config),
   };
 }
