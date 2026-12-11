@@ -144,6 +144,14 @@ export function markInjected(paths: Paths, tag: string, ids: string[], snapshots
   });
 }
 
+export function replaceInjectedMeaning(paths: Paths, tag: string, id: string, snapshot: MeaningSnapshot): void {
+  withStateLock(paths, () => {
+    const s = loadSession(paths, tag);
+    if (s === null || !Object.hasOwn(s.injected_meaning ?? {}, id)) return;
+    save(paths, { ...s, injected_meaning: { ...s.injected_meaning, [id]: snapshot } });
+  });
+}
+
 export function markCheckpointShown(paths: Paths, tag: string): Session {
   return withStateLock(paths, () => {
     const s = ensureSession(paths, tag);

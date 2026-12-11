@@ -5,7 +5,7 @@ import type { ScopeLevel } from '../../records/schema.ts';
 import type { Paths } from '../../store/config.ts';
 import type { Registry } from '../../store/registry.ts';
 import { withStateLock, withStoreLocks, type StoreRoot } from '../../store/lock.ts';
-import { assertCanApprove, clearConflict, loadSession } from '../../sessions/sessions.ts';
+import { assertCanApprove, clearConflict, loadSession, replaceInjectedMeaning } from '../../sessions/sessions.ts';
 import { DRAFT_MESSAGES, MARKERS, MESSAGES } from '../../vocabulary/vocabulary.ts';
 import { openProblems } from '../../problems/problems.ts';
 import { getSetting } from '../../settings/settings.ts';
@@ -252,6 +252,14 @@ function repointSuccessors(registry: Registry, merged: string, into: string, at:
 function finishCommit(paths: Paths, draft: Draft, entity: YamlMap, committed: DraftCommitted): CommandResult {
   markCommitted(paths, draft, committed);
   if (draft.kind === 'case' && draft.session !== undefined) clearSettledConflicts(paths, draft.session, entity);
+  if (draft.kind === 'principle' && draft.op === 'revise' && draft.session !== undefined) {
+    replaceInjectedMeaning(paths, draft.session, committed.id, {
+      mv: Number(entity.meaning_version),
+      statement: String(entity.statement),
+      maturity: String(entity.maturity),
+      strength: String(entity.strength),
+    });
+  }
   return {
     data: { id: committed.id, version: committed.version, kind: draft.kind, op: draft.op, message: committed.message },
     next: ['Paste data.message to the user verbatim'],

@@ -477,6 +477,24 @@ describe('claude-code hooks', () => {
       assert.equal(shown.entries[0].automated, true);
     });
 
+    it('a revision committed in the session is what the checkpoint shows; another session keeps the wording it saw', () => {
+      const id = setup();
+      const other = sessionTag('other');
+      start();
+      hook('prompt', { session_id: SID, prompt: 'Should I delete this dead code?' });
+      hook('session-start', { session_id: 'other', source: 'startup' });
+      hook('prompt', { session_id: 'other', prompt: 'Should I delete this dead code?' });
+      const revised = 'Prefer deleting dead code over leaving it behind flags.';
+      const d = sb.run(['principle', 'revise', id, '--expected-version', '1', '--session', TAG], `statement: ${revised}\n`);
+      assert.equal(sb.run(['commit', d.env.data.token, '--approved']).status, 0);
+      stop(`Applying ${id}: "${revised}" — changed: the change adds no new flag.`);
+      hook('stop', { session_id: 'other', last_assistant_message: `Applying ${id}: "${STATEMENT}" — changed: the change adds no new flag.`, stop_hook_active: true });
+      const mine = sb.run(['checkpoint', 'show', '--session', TAG]).env.data.entries[0];
+      const theirs = sb.run(['checkpoint', 'show', '--session', other]).env.data.entries[0];
+      assert.equal(mine.statement, revised);
+      assert.equal(theirs.statement, STATEMENT);
+    });
+
     it('a turn started by the user has no automated line and no automated flag', () => {
       const id = setup();
       start();
@@ -683,6 +701,7 @@ describe('claude-code hooks', () => {
       '[SYSTEM NOTIFICATION - NOT USER INPUT] Build passed.',
       '[SYSTEM NOTIFICATION] Build passed.',
       '[Subagent hand-back] Done.',
+      '<agent-message from="a1e8ef36be1793316">\n[Subagent hand-back] The text below is the final report of a subagent. Done.',
       '<task-notification>Build passed</task-notification>',
       '<system-reminder>Plan mode is on.</system-reminder>',
       '  \n<system-reminder>Trimmed first.</system-reminder>',

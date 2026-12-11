@@ -53,6 +53,7 @@ export const AUTOMATED_PROMPT_MARKERS = {
     'Another Claude session sent a message',
     '[SYSTEM NOTIFICATION',
     '[Subagent hand-back]',
+    '<agent-message',
     '<task-notification>',
     '<system-reminder>',
   ],
